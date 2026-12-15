@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Renda Simples Studio</title>
+  <link rel="icon" type="image/png" href="/assets/brand/03-r-badge-light-theme.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,500..800;1,6..72,500..700&family=Plus+Jakarta+Sans:ital,wght@0,400..800;1,500..700&display=swap">
+  <link rel="stylesheet" href="/static/styles.css?v=21">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-lockup">
+        <img
+          src="/assets/brand/03-r-badge-light-theme.png"
+          alt="Logo Renda Simples"
+          class="brand-logo"
+          width="34"
+          height="34"
+        >
+        <div>
+          <strong class="brand-name">Renda Simples Studio</strong>
+          <span class="brand-handle">@rendasimplesbrasil</span>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <div class="provider-control">
+          <label for="ai-provider-select">Motor IA:</label>
+          <select id="ai-provider-select">
+            <option value="orchestra" selected>Orquestra Otimizada (Multi-IA)</option>
+            <option value="gemini">Gemini (Google AI Pro)</option>
+            <option value="deepseek">DeepSeek (Reserva)</option>
+            <option value="claude">Claude (Anthropic)</option>
+            <option value="mock">Simulado (Offline)</option>
+          </select>
+        </div>
+
+        <span id="cost-pill" class="cost-pill" title="Gasto acumulado registrado em APIs">
+          Gasto: US$ 0.0000
+        </span>
+
+        <button id="api-health-pill" type="button" class="health-pill is-ok" title="Ver status dos serviços do Studio">
+          <span class="health-dot"></span>
+          <span id="api-health-label">Serviços ativos</span>
+        </button>
+
+        <button id="btn-media-bank" type="button" class="btn-secondary">Banco de Imagens</button>
+        <button id="btn-history" type="button" class="btn-secondary">Histórico</button>
+        <button id="btn-new" type="button" class="btn-secondary">+ Nova Pauta</button>
+      </div>
+    </div>
+  </header>
+
+  <div id="studio-scroll" class="studio-scroll">
+    <main class="studio-shell">
+    <div id="api-alert-banner" class="api-alert-banner" role="alert" hidden>
+      <div class="api-alert-lead">
+        <span id="api-alert-icon" class="api-alert-icon" aria-hidden="true">!</span>
+        <div class="api-alert-content">
+          <strong id="api-alert-title">Aviso do Studio</strong>
+          <span id="api-alert-text"></span>
+        </div>
+      </div>
+      <div class="api-alert-actions">
+        <button id="btn-api-alert-edge" type="button" class="btn-primary" hidden>Usar voz alternativa grátis</button>
+        <button id="btn-api-alert-details" type="button" class="btn-secondary">Detalhes</button>
+        <button id="btn-api-alert-dismiss" type="button" class="api-alert-close" aria-label="Fechar aviso">×</button>
+      </div>
+    </div>
+
+    <nav class="stepper" aria-label="Etapas de criação">
+      <button type="button" class="step-tab is-active" data-step="1" aria-current="step">
+        <span class="step-num">1</span>
+        <span>Pauta</span>
+      </button>
+      <button type="button" class="step-tab" data-step="2" disabled>
+        <span class="step-num">2</span>
+        <span>Planejamento</span>
+      </button>
+      <button type="button" class="step-tab" data-step="3" disabled>
+        <span class="step-num">3</span>
+        <span>Roteiro e Arquivos</span>
+      </button>
+    </nav>
+
+    <div id="status-banner" class="status-banner" role="status" aria-live="polite" hidden></div>
+
+    <!-- PASSO 1: PAUTA -->
+    <section id="step-1" class="panel" aria-labelledby="step-1-heading">
+      <div class="panel-header">
+        <h1 id="step-1-heading" tabindex="-1">1. Sobre o que vamos criar hoje?</h1>
+        <p class="panel-subtitle">
+          Digite uma ideia curta ou clique em uma manchete econômica abaixo. Os dados do Banco Central são consultados ao vivo.
+        </p>
+      </div>
+
+      <div class="radar-strip" id="radar-strip">
+        <span class="radar-label">Taxas oficiais hoje:</span>
+        <span id="radar-rates-text" class="radar-values">Consultando Banco Central...</span>
+      </div>
+
+      <form id="form-brief" class="stack-form">
+        <div class="field">
+          <label for="topic-input">Descreva o tema ou dúvida do conteúdo <span aria-hidden="true">*</span></label>
+          <textarea
+            id="topic-input"
+            name="topic"
+            rows="4"
+            required
+            minlength="3"
+            maxlength="500"
+            placeholder="Ex.: Vale a pena deixar R$ 5.000 na Poupança ou no CDB 100% CDI por 6 meses?"
+          ></textarea>
+          <p class="field-hint">Inclua no próprio texto valores, prazos ou o foco que deseja abordar.</p>
+        </div>
+
+        <div id="headline-suggestions" class="suggestions-box" hidden>
+          <span class="suggestions-title">Sugestões do dia (clique para usar):</span>
+          <div id="headline-chips" class="chips-row"></div>
+        </div>
+
+        <label class="checkbox-inline" for="force-input">
+          <input id="force-input" name="force" type="checkbox">
+          <span>Permitir tema parecido já usado nos últimos 7 dias</span>
+        </label>
+
+        <div class="form-actions">
+          <button id="btn-create-brief" type="submit" class="btn-primary">
+            Planejar Pauta
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <!-- PASSO 2: PLANEJAMENTO (GATE 1) -->
+    <section id="step-2" class="panel" aria-labelledby="step-2-heading" hidden>
+      <div class="panel-header">
+        <h2 id="step-2-heading" tabindex="-1">2. Valide os dados e escolha o caminho</h2>
+        <p id="step-2-topic" class="panel-subtitle"></p>
+      </div>
+
+      <div id="bcb-summary-cards" class="stats-grid"></div>
+
+      <div class="thesis-card">
+        <span class="eyebrow">Tese principal sugerida</span>
+        <p id="brief-thesis-text"></p>
+      </div>
+
+      <form id="form-plan" class="stack-form">
+        <fieldset class="clean-fieldset">
+          <legend>Escolha 1 dos 3 ângulos de abordagem</legend>
+          <div id="angles-grid" class="angles-grid"></div>
+        </fieldset>
+
+        <fieldset class="clean-fieldset">
+          <legend>Qual formato gerar agora?</legend>
+          <div class="format-radios">
+            <label class="format-pill">
+              <input type="radio" name="format" value="carrossel" checked>
+              <span><strong>Carrossel</strong> (6–8 lâminas 4:5)</span>
+            </label>
+            <label class="format-pill">
+              <input type="radio" name="format" value="radar">
+              <span><strong>Post Radar</strong> (1 card factual 4:5)</span>
+            </label>
+            <label class="format-pill">
+              <input type="radio" name="format" value="reels">
+              <span><strong>Reels</strong> (vídeo 9:16 com narração)</span>
+            </label>
+          </div>
+          <p class="field-hint">Você poderá derivar os outros formatos desta mesma pauta no próximo passo.</p>
+        </fieldset>
+
+        <details id="step2-customize-collapse" class="studio-collapse">
+          <summary class="studio-collapse-summary">
+            <span class="studio-collapse-title">Personalizar estilo visual, direção ou dar instruções extras (opcional)</span>
+            <span id="step2-active-preset-chip" class="studio-collapse-meta">Padrão inteligente ativo</span>
+          </summary>
+          <div class="studio-collapse-body">
+            <div class="field">
+              <label for="notes-input">Quer ajustar o foco ou dar alguma instrução? (opcional)</label>
+              <div class="media-inline-bar">
+                <input
+                  id="notes-input"
+                  name="notes"
+                  type="text"
+                  maxlength="500"
+                  placeholder="Ex.: Explicar o porquê da decisão, relação entre os envolvidos e efeito no mercado"
+                >
+                <button id="btn-refine-brief" type="button" class="btn-secondary">Refinar planejamento com IA</button>
+              </div>
+              <p id="notes-ai-hint" class="field-hint">Quando Gemini ou DeepSeek estiver selecionado, a IA usa esta instrução para reescrever o planejamento ou orientar o roteiro.</p>
+            </div>
+
+            <fieldset id="step2-carousel-options" class="clean-fieldset" style="margin: 0;">
+              <legend id="step2-style-legend">Modelo visual e estilo de legenda do Carrossel (opcional)</legend>
+              <div id="step2-style-grid" class="carousel-style-grid"></div>
+              <div class="row-2" style="margin-top: 0.65rem;">
+                <div class="field">
+                  <div class="field-label-row">
+                    <label for="step2-caption-style">Modelo de copy &amp; legenda (Instagram)</label>
+                    <button type="button" class="btn-link-guide" data-guide-tab="captions">Ver exemplos de legenda</button>
+                  </div>
+                  <select id="step2-caption-style" name="caption_style"></select>
+                  <div id="step2-caption-explain" class="select-explain-box"></div>
+                </div>
+              </div>
+            </fieldset>
+          </div>
+        </details>
+
+        <div class="form-actions">
+          <button type="button" id="btn-back-step-1" class="btn-secondary">Voltar</button>
+          <button id="btn-generate-draft" type="submit" class="btn-primary">Gerar Roteiro</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- PASSO 3: REVISÃO, EDIÇÃO & RENDERIZAÇÃO (GATE 2) -->
+    <section id="step-3" class="panel" aria-labelledby="step-3-heading" hidden>
+      <div class="panel-header">
+        <h2 id="step-3-heading" tabindex="-1">3. Revise o roteiro e gere os arquivos</h2>
+        <p id="step-3-subtitle" class="panel-subtitle"></p>
+      </div>
+
+      <div class="deliverable-bar">
+        <div class="deliverable-bar-group">
+          <span class="bar-label">Versões desta pauta:</span>
+          <div id="brief-deliverables-tabs" class="tabs-row"></div>
+        </div>
+        <div class="deliverable-bar-group">
+          <span class="bar-label">Derivar outro formato:</span>
+          <div id="derive-format-buttons" class="tabs-row"></div>
+        </div>
+        <div class="media-inline-bar" style="inline-size: 100%;">
+          <label for="global-ai-input" class="visually-hidden">Instrução para ajustar o roteiro inteiro com IA</label>
+          <input
+            id="global-ai-input"
+            type="text"
+            maxlength="500"
+            placeholder="Quer ajustar o roteiro inteiro? Ex.: Aprofundar a relação comercial e impacto no mercado"
+          >
+          <button id="btn-refine-deliverable" type="button" class="btn-secondary">Ajustar roteiro inteiro com IA</button>
+        </div>
+      </div>
+
+      <div id="editor-container" class="editor-container"></div>
+
+      <div id="render-toolbar" class="render-toolbar" hidden>
+        <div id="reels-tts-options" class="tts-options" hidden>
+          <span class="voice-toolbar-badge">
+            Voz padrão: <strong id="reels-active-voice-badge">Carregando...</strong>
+          </span>
+          <button id="btn-open-voice-lab" type="button" class="btn-secondary">Configurar Voz &amp; Glossário</button>
+        </div>
+
+        <div class="render-actions">
+          <button id="btn-save-reference" type="button" class="btn-secondary">★ Salvar como referência</button>
+          <button id="btn-save-all" type="button" class="btn-secondary">Salvar texto ($0)</button>
+          <button id="btn-render" type="button" class="btn-primary">Aprovar e Gerar Arquivos ($0 IA)</button>
+        </div>
+      </div>
+
+      <div id="save-ref-panel" class="ai-inline-row save-ref-panel" hidden>
+        <label for="save-ref-polarity" class="visually-hidden">Tipo de referência</label>
+        <select id="save-ref-polarity">
+          <option value="positive" selected>Exemplo a seguir (Seguir ritmo/visual)</option>
+          <option value="negative">Antipadrão (Evitar este padrão)</option>
+        </select>
+        <label for="save-ref-notes" class="visually-hidden">Nota editorial sobre a referência</label>
+        <input
+          id="save-ref-notes"
+          type="text"
+          maxlength="300"
+          placeholder="Nota opcional para a IA (ex.: Bom equilíbrio entre prints legíveis e lâminas limpas)"
+        >
+        <button id="btn-confirm-save-ref" type="button" class="btn-primary">Salvar na base IA</button>
+        <button id="btn-cancel-save-ref" type="button" class="btn-secondary">Cancelar</button>
+      </div>
+
+      <section id="result-panel" class="result-panel" aria-labelledby="result-heading" hidden>
+        <div class="result-header">
+          <h3 id="result-heading">Arquivos prontos para publicar</h3>
+          <span id="result-path-badge" class="badge-ok">RENDERED</span>
+        </div>
+
+        <div id="result-media" class="result-media"></div>
+
+        <div id="result-caption-box" class="caption-box" hidden>
+          <div class="caption-head">
+            <label for="final-caption">Legenda pronta (com aviso legal CVM)</label>
+            <button id="btn-copy-caption" type="button" class="btn-secondary">Copiar legenda</button>
+          </div>
+          <textarea id="final-caption" rows="5" readonly></textarea>
+        </div>
+      </section>
+    </section>
+    </main>
+  </div>
+
+  <!-- HISTÓRICO E REFERÊNCIAS (DIALOG NATIVO) -->
+  <dialog id="history-dialog" class="history-dialog" closedby="any" aria-labelledby="history-title">
+    <div class="dialog-header">
+      <h2 id="history-title">Histórico e Referências IA</h2>
+      <form method="dialog">
+        <button type="submit" class="btn-secondary" value="close">Fechar</button>
+      </form>
+    </div>
+    <div class="dialog-tabs" role="tablist" aria-label="Visão do histórico">
+      <button id="tab-history-briefs" type="button" class="tab-pill is-selected" role="tab" aria-selected="true">Pautas salvas</button>
+      <button id="tab-history-refs" type="button" class="tab-pill" role="tab" aria-selected="false">Referências IA (Few-Shot)</button>
+    </div>
+    <p id="history-subtitle" class="dialog-subtitle">Clique em qualquer pauta salva para revisar textos, derivar formatos ou baixar arquivos.</p>
+    <div id="history-list" class="history-list"></div>
+    <div id="references-list" class="history-list" hidden></div>
+  </dialog>
+
+  <!-- BANCO DE IMAGENS (DIALOG NATIVO) -->
+  <dialog id="media-bank-dialog" class="history-dialog media-bank-dialog" closedby="any" aria-labelledby="media-bank-title">
+    <div class="dialog-header">
+      <h2 id="media-bank-title">Banco de Imagens</h2>
+      <form method="dialog">
+        <button type="submit" class="btn-secondary" value="close">Fechar</button>
+      </form>
+    </div>
+    <p class="dialog-subtitle">Suba fotos, logos, prints ou salve URLs uma única vez para reutilizar em qualquer lâmina ou cena.</p>
+    <div id="media-bank-body" class="media-bank-body"></div>
+  </dialog>
+
+  <!-- GUIA VISUAL EM 4 ABAS (DIALOG NATIVO) -->
+  <dialog id="media-guide-dialog" class="history-dialog guide-dialog" closedby="any" aria-labelledby="media-guide-title">
+    <div class="dialog-header guide-sticky-head">
+      <div>
+        <h2 id="media-guide-title">Guia Visual — Carrossel, Radar &amp; Reels</h2>
+        <p id="guide-context-subtitle" class="dialog-subtitle" style="margin-block-end: 0;">Referências visuais adaptadas ao tema da pauta atual.</p>
+      </div>
+      <form method="dialog">
+        <button type="submit" class="btn-secondary" value="close">Fechar</button>
+      </form>
+    </div>
+    <div class="guide-tabs" role="tablist" aria-label="Categorias do guia visual">
+      <button id="guide-tab-btn-types" type="button" class="guide-tab-btn" role="tab" aria-selected="true" data-guide-tab="types">Tipos &amp; Exibição</button>
+      <button id="guide-tab-btn-layouts" type="button" class="guide-tab-btn" role="tab" aria-selected="false" tabindex="-1" data-guide-tab="layouts">Composições</button>
+      <button id="guide-tab-btn-archetypes" type="button" class="guide-tab-btn" role="tab" aria-selected="false" tabindex="-1" data-guide-tab="archetypes">Modelos de Lâmina</button>
+      <button id="guide-tab-btn-captions" type="button" class="guide-tab-btn" role="tab" aria-selected="false" tabindex="-1" data-guide-tab="captions">Copy &amp; Legendas</button>
+      <button id="guide-tab-btn-reels" type="button" class="guide-tab-btn" role="tab" aria-selected="false" tabindex="-1" data-guide-tab="reels">Modelos de Reels</button>
+    </div>
+    <div class="guide-scroll-body">
+      <div id="guide-panel-types" class="guide-tabpanel" role="tabpanel" aria-labelledby="guide-tab-btn-types" tabindex="0"></div>
+      <div id="guide-panel-layouts" class="guide-tabpanel" role="tabpanel" aria-labelledby="guide-tab-btn-layouts" hidden></div>
+      <div id="guide-panel-archetypes" class="guide-tabpanel" role="tabpanel" aria-labelledby="guide-tab-btn-archetypes" hidden></div>
+      <div id="guide-panel-captions" class="guide-tabpanel" role="tabpanel" aria-labelledby="guide-tab-btn-captions" hidden></div>
+      <div id="guide-panel-reels" class="guide-tabpanel" role="tabpanel" aria-labelledby="guide-tab-btn-reels" hidden></div>
+    </div>
+  </dialog>
+
+  <!-- LIGHTBOX DE ZOOM (DIALOG NATIVO) -->
+  <dialog id="zoom-lightbox-dialog" class="lightbox-dialog" closedby="any" aria-labelledby="lightbox-title">
+    <div class="dialog-header">
+      <div>
+        <h2 id="lightbox-title">Prévia Ampliada</h2>
+        <p id="lightbox-subtitle" class="dialog-subtitle"></p>
+      </div>
+      <div class="lightbox-actions">
+        <button id="btn-lightbox-prev" type="button" class="btn-secondary" aria-label="Imagem anterior">&larr; Anterior</button>
+        <button id="btn-lightbox-next" type="button" class="btn-secondary" aria-label="Próxima imagem">Próxima &rarr;</button>
+        <form method="dialog">
+          <button type="submit" class="btn-secondary" value="close">Fechar</button>
+        </form>
+      </div>
+    </div>
+    <div class="lightbox-stage">
+      <img id="lightbox-img" src="" alt="Prévia ampliada" hidden>
+      <div id="lightbox-html" class="lightbox-html-stage" hidden></div>
+    </div>
+  </dialog>
+
+  <!-- CONFIRMAÇÃO DE EXCLUSÃO DE VERSÃO -->
+  <dialog id="confirm-delete-deliverable-dialog" class="confirm-dialog" closedby="any" aria-labelledby="confirm-del-title">
+    <div class="confirm-dialog-body">
+      <h2 id="confirm-del-title">Excluir versão da pauta?</h2>
+      <p id="confirm-del-message" class="confirm-dialog-text"></p>
+      <div class="confirm-dialog-actions">
+        <button id="btn-cancel-delete-deliverable" type="button" class="btn-secondary">Cancelar</button>
+        <button id="btn-confirm-delete-deliverable" type="button" class="btn-danger">Excluir versão</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- LABORATÓRIO DE VOZ & GLOSSÁRIO DE PRONÚNCIA -->
+  <dialog id="voice-lab-dialog" class="modal-dialog modal-wide" closedby="any" aria-labelledby="voice-lab-title">
+    <div class="dialog-header">
+      <div>
+        <h2 id="voice-lab-title">Laboratório de Voz Padrão &amp; Glossário</h2>
+        <p class="dialog-subtitle" style="margin-block-end: 0;">Audicione vozes nativas PT-BR (Gemini 3.8), crie uma voz sob medida e defina 1 voz padrão única para seus Reels.</p>
+      </div>
+      <form method="dialog">
+        <button type="submit" class="btn-secondary" value="close">Fechar</button>
+      </form>
+    </div>
+    <div id="voice-lab-body" class="guide-scroll-body"></div>
+  </dialog>
+
+  <!-- STATUS DO STUDIO -->
+  <dialog id="api-health-dialog" class="modal-dialog modal-wide" closedby="any" aria-labelledby="api-health-title">
+    <div class="dialog-header">
+      <div>
+        <h2 id="api-health-title">Status do Studio</h2>
+        <p class="dialog-subtitle" style="margin-block-end: 0;">Acompanhe se a criação de roteiros, narração de voz e geração de vídeo estão prontas para uso.</p>
+      </div>
+      <form method="dialog">
+        <button type="submit" class="btn-secondary" value="close">Fechar</button>
+      </form>
+    </div>
+    <div id="api-health-body" class="guide-scroll-body"></div>
+  </dialog>
+
+  <script type="module" src="/static/app.js?v=30"></script>
+</body>
+</html>

@@ -1,0 +1,27 @@
+{
+  "name": "renda-simples-remotion",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Motor visual unificado Light Theme para Carrossel (4:5), Post Radar (4:5) e Reels 60fps (9:16)",
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "build": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@remotion/cli": "^4.0.240",
+    "@remotion/google-fonts": "^4.0.240",
+    "@remotion/motion-blur": "4.0.240",
+    "@remotion/paths": "4.0.240",
+    "@remotion/renderer": "^4.0.240",
+    "@remotion/shapes": "4.0.240",
+    "@remotion/transitions": "4.0.240",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "remotion": "^4.0.240"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.1",
+    "@types/react-dom": "^18.3.1",
+    "typescript": "^5.7.2"
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "brand": {
+    "name": "Renda Simples",
+    "handle": "@rendasimplesbrasil",
+    "tagline": "Alocação consciente e renda fixa com dados reais",
+    "compliance_cvm": "Conteúdo estritamente educativo com base em dados públicos oficiais do Banco Central do Brasil. Não constitui recomendação de investimento (CVM Resolução 20/2021)."
+  },
+  "palette": {
+    "paper": "#F6F5F1",
+    "white": "#FFFFFF",
+    "navy": "#0B1F3A",
+    "desk": "#070D17",
+    "carbon": "#070D17",
+    "slate": "#1E3A5F",
+    "lime": "#B6F23C",
+    "border_light": "#CBD5E1",
+    "text_muted": "#64748B",
+    "success": "#10B981",
+    "danger": "#E11D48"
+  },
+  "typography": {
+    "display": "Plus Jakarta Sans",
+    "body": "Plus Jakarta Sans",
+    "tabular": "Plus Jakarta Sans"
+  },
+  "formats": {
+    "carrossel": {
+      "width": 1080,
+      "height": 1350,
+      "padding": 80,
+      "min_slides": 6,
+      "max_slides": 8,
+      "max_body_words_per_slide": 25
+    },
+    "radar": {
+      "width": 1080,
+      "height": 1350,
+      "padding": 80
+    },
+    "reels": {
+      "width": 1080,
+      "height": 1920,
+      "fps": 60,
+      "safe_zone": {
+        "left": 80,
+        "right": 920,
+        "top": 240,
+        "bottom": 1480
+      },
+      "target_words_per_second": 2.4
+    }
+  },
+  "brand_assets": {
+    "r_symbol_light": "assets/brand/01-r-simbolo-light-theme-transparente.png",
+    "r_badge_light": "assets/brand/03-r-badge-light-theme.png",
+    "r_badge_dark": "assets/brand/04-r-badge-dark-theme.png",
+    "wordmark_light": "assets/brand/05-renda-simples-light-theme-transparente.png",
+    "wordmark_dark": "assets/brand/06-renda-simples-dark-theme-transparente.png",
+    "profile_avatar": "assets/brand/foto-perfil-instagram-1080x1080.png",
+    "bars_light": "assets/brand/09-3barras-light-theme-transparente.png"
+  }
+}

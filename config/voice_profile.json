@@ -1,0 +1,7 @@
+{
+  "provider": "gemini",
+  "model": "gemini-3.8-flash-tts",
+  "voice_id": "pt-br-podcaster-2",
+  "voice_label": "Podcaster 2 (pt-BR)",
+  "style": "Narrador editorial financeiro brasileiro com dicção clara, calma e bem articulada, ritmo natural e fácil de acompanhar, respeitando pausas naturais de respiração nas vírgulas e pontos finais, pronunciando termos em inglês com naturalidade."
+}

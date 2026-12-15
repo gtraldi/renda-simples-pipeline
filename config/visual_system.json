@@ -1,0 +1,29 @@
+{
+  "carousel_archetypes": {
+    "cover_hook": "Lâmina 1 obrigatória. Adapta a capa exatamente ao visual_style unificado selecionado (editorial_fullbleed, editorial_grifado, editorial_split, editorial_split_dark ou social_thread), compartilhando a mesma identidade visual do Post Radar.",
+    "editorial_statement": "Lâmina limpa editorial (até 45 palavras no corpo): título forte, texto com **negrito** em parágrafos curtos e encaixe proporcional de mídia via media_layout.",
+    "media_focus": "Protagonismo visual máximo para evidências reais (1 a 2 prints em contain proporcionais ao aspecto da imagem, foto+gráfico 46/54 ou retrato+citação 50/50 sem cortes).",
+    "quote_highlight": "Lâmina de citação ou tese marcante (até 45 palavras no corpo) com aspas editoriais e atribuição visual única, sem duplicar manchete ou fonte.",
+    "context_alert": "Destaque de cenário/alerta com métrica numérica ou ponto focal objetivo (máx. 25 palavras no corpo).",
+    "data_comparison": "Barras horizontais comparativas APENAS quando houver métricas numéricas reais com dígitos/unidades. Para fatores qualitativos sem métrica, prefira step_by_step ou editorial_statement.",
+    "receipt_breakdown": "Demonstrativo linha a linha em formato extrato (preencher receipt_rows quando fizer sentido financeiro real).",
+    "myth_vs_truth": "Comparação explícita entre percepção comum (myth_text) e fato nos dados (truth_text), até 45 palavras no corpo.",
+    "step_by_step": "Sequência numerada (horizontal via media_layout='timeline_row' para 3 etapas ou vertical numerada com filetes finos).",
+    "closing_cta": "Última lâmina obrigatória com síntese madura de longo prazo, CTA e aviso educativo CVM."
+  },
+  "reels_components": {
+    "MediaShowcase": "Palco principal para imagens/prints/gráficos reais em media_images com entrada cinematográfica suave (priorizar quando houver mídia real).",
+    "BankNotification": "Card estilo notificação/alerta factual (app, title, subtitle, amount).",
+    "ComparisonScale": "Barras animadas para comparação numérica (items: label, value, display_value, accent).",
+    "ReceiptRollout": "Lista animada linha por linha (title, rows).",
+    "RateMagnifier": "Contraste entre dois números/conceitos lado a lado (nominal_label, nominal_value, real_label, real_value).",
+    "CoinStack": "Número destaque em grande escala no card navy (metric, caption).",
+    "CharacterInsight": "Card editorial de tese/citação @rendasimplesbrasil (badge, quote).",
+    "NewsClipping": "Recorte editorial de manchete (usar somente se não houver print real da matéria).",
+    "SocialQuote": "Card editorial com texto original e tradução PT-BR (usar somente se não houver print real da postagem).",
+    "ProgressiveLineChart": "Curva/linha SVG progressiva desenhada ao vivo com linha de referência (title, points: [{label, value}], secondary_points?, threshold?: {value, label}, unit, end_label).",
+    "SpotlightLadder": "Escada de risco ou etapas empilhadas que acendem uma por uma sincronizadas à fala (title, axis_left, axis_right, items: [{title, detail, badge}]).",
+    "TimelineCounter": "Contador hero animado com marcos sequenciais em linha do tempo horizontal (title, start_value, end_value, prefix, suffix, milestones: [{label, value}]).",
+    "KineticBeat": "Tipografia cinética central de alto impacto com inversão opcional Carbono/Lima (theme: 'dark'|'lime', lines: string[], footnote?)."
+  }
+}

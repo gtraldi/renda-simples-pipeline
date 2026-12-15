@@ -1,0 +1,70 @@
+{
+  "props": [
+    {
+      "id": "character_curious",
+      "file": "assets/props/character_curious.png",
+      "category": "character",
+      "description": "Personagem editorial minimalista em postura pensativa/questionadora; ideal para ganchos, dúvidas comuns ou abertura de problema."
+    },
+    {
+      "id": "character_alert",
+      "file": "assets/props/character_alert.png",
+      "category": "character",
+      "description": "Personagem editorial minimalista em alerta analítico; ideal para armadilhas bancárias, mordida de IR/IOF ou erosão pela inflação."
+    },
+    {
+      "id": "character_insight",
+      "file": "assets/props/character_insight.png",
+      "category": "character",
+      "description": "Personagem editorial minimalista apontando para barras crescentes; ideal para soluções, alocação eficiente e encerramento."
+    },
+    {
+      "id": "prop_vault",
+      "file": "assets/props/prop_vault.png",
+      "category": "object",
+      "description": "Cofre arquitetônico minimalista Navy/Lime; ideal para reserva de emergência, patrimônio protegido e liquidez."
+    },
+    {
+      "id": "prop_magnifier",
+      "file": "assets/props/prop_magnifier.png",
+      "category": "object",
+      "description": "Lupa metálica minimalista; ideal para análise de juro real, letras miúdas, taxas escondidas ou auditoria de extrato."
+    },
+    {
+      "id": "prop_coins_stack",
+      "file": "assets/props/prop_coins_stack.png",
+      "category": "object",
+      "description": "Pilha de moedas metálicas com destaque verde-lima no topo; ideal para juros compostos, rendimento líquido e comparativos."
+    },
+    {
+      "id": "prop_shield_fgc",
+      "file": "assets/props/prop_shield_fgc.png",
+      "category": "object",
+      "description": "Escudo geométrico Navy/Lime; ideal para explicar proteção do FGC, segurança e renda fixa conservadora."
+    },
+    {
+      "id": "prop_globe_macro",
+      "file": "assets/props/prop_globe_macro.png",
+      "category": "object",
+      "description": "Globo arquitetônico Navy/Lime com anel metálico; ideal para geopolítica, EUA, Fed, tarifas e cenário global."
+    },
+    {
+      "id": "prop_oil_barrel",
+      "file": "assets/props/prop_oil_barrel.png",
+      "category": "object",
+      "description": "Barril de petróleo minimalista Navy/Lime; ideal para energia, commodities, fretes e inflação de custos."
+    },
+    {
+      "id": "prop_tech_chip",
+      "file": "assets/props/prop_tech_chip.png",
+      "category": "object",
+      "description": "Microchip isométrico de IA e tecnologia; ideal para Nvidia, big techs, semicondutores e bolsa."
+    },
+    {
+      "id": "prop_dollar_bill",
+      "file": "assets/props/prop_dollar_bill.png",
+      "category": "object",
+      "description": "Emblema de câmbio e dólar com setas Navy/Lime; ideal para cotação do dólar, fluxo cambial e exportadoras."
+    }
+  ]
+}

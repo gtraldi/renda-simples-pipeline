@@ -1,0 +1,17 @@
+.remotion
+.remotion/**
+**/.remotion/**
+.venv
+.venv/**
+node_modules
+**/node_modules/**
+remotion/node_modules/**
+remotion/dist/**
+__pycache__
+**/*.pyc
+.pytest_cache
+.pytest_cache/**
+data/**
+exports/**
+assets/**
+.DS_Store

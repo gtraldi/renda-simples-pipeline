@@ -1,0 +1,39 @@
+{
+  "pillars": [
+    {
+      "id": "geopolitica_energia",
+      "name": "Geopolítica, EUA & Commodities",
+      "topics": [
+        "Como decisões de juros nos EUA e tarifas mexem com o mercado global",
+        "Por que a alta do barril de petróleo pressiona fretes, energia e empresas",
+        "Conflitos geopolíticos: para onde vai o capital em momentos de tensão?"
+      ]
+    },
+    {
+      "id": "empresas_mercados",
+      "name": "Empresas, Tecnologia & Bolsa",
+      "topics": [
+        "O que o mercado olha nos balanços de grandes empresas antes do lucro",
+        "Empresas de tecnologia e IA: fundamento real ou euforia de curto prazo?",
+        "Como empresas exportadoras ganham ou perdem quando o dólar dispara"
+      ]
+    },
+    {
+      "id": "cambio_macro",
+      "name": "Câmbio, Fiscal & Economia Real",
+      "topics": [
+        "O que faz o dólar subir ou cair na prática além das manchetes",
+        "Por que o mercado reage tanto ao risco fiscal e prévia do PIB?"
+      ]
+    },
+    {
+      "id": "renda_fixa_ir",
+      "name": "Renda Fixa, Reserva & Tributação",
+      "topics": [
+        "Poupança vs CDB 100% CDI com R$ 10.000 em 12 meses",
+        "Quando uma LCI de 90% do CDI rende mais do que um CDB de 105%?",
+        "Por que resgatar CDB antes de 30 dias faz o IOF levar quase todo o ganho"
+      ]
+    }
+  ]
+}

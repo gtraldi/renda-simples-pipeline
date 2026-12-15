@@ -1,0 +1,33 @@
+# Environment & Secrets (NEVER commit)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*credentials*.json
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Runtime data, caches & rendered outputs
+data/*.db
+data/*.db-*
+data/*.sqlite*
+data/media/
+data/audio_cache/
+data/voice_samples/
+exports/
+
+# Remotion / Node / Headless Chrome binaries
+.remotion/
+remotion/.remotion/
+remotion/node_modules/
+remotion/dist/
+remotion/public/media/
+remotion/public/runtime/
+
+# OS
+.DS_Store

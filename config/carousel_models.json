@@ -1,0 +1,333 @@
+{
+  "carousel_styles": [
+    {
+      "id": "editorial_fullbleed",
+      "primary": true,
+      "name": "Foto Cheia Limpa",
+      "subtitle": "Foto 100% sangrada + texto limpo sobre vinheta + marca discreta nos cantos",
+      "reference_note": "Inspirado no padrão Bloomberg Línea: fotografia protagonista sem cortes, tipografia limpa em branco e assinatura posicionada nos cantos.",
+      "default_caption_style": "analitico_mercado",
+      "default_media_layout": "hero_backdrop",
+      "swatch": ["#070D17", "#FFFFFF", "#B6F23C"]
+    },
+    {
+      "id": "editorial_grifado",
+      "primary": true,
+      "name": "Foto Cheia Grifada",
+      "subtitle": "Foto 100% sangrada + tarjas brancas de marca-texto + destaque lima pontual",
+      "reference_note": "Inspirado no padrão InfoMoney e Bloomberg marca-texto: faixas brancas por linha com texto escuro forte e destaque em verde-lima.",
+      "default_caption_style": "analitico_mercado",
+      "default_media_layout": "hero_backdrop",
+      "swatch": ["#FFFFFF", "#070D17", "#B6F23C"]
+    },
+    {
+      "id": "editorial_split",
+      "primary": true,
+      "name": "Foto 65% + Bloco Editorial",
+      "subtitle": "Foto superior (~65%) + bloco claro (#F6F5F1) na base com marca e manchete",
+      "reference_note": "Inspirado no padrão editorial claro: imagem dominante no topo sem espaço morto e bloco institucional em papel quente na base.",
+      "default_caption_style": "patrimonial_dados",
+      "default_media_layout": "hero_backdrop",
+      "swatch": ["#F6F5F1", "#0B1F3A", "#B6F23C"]
+    },
+    {
+      "id": "editorial_split_dark",
+      "primary": true,
+      "name": "Foto 60% + Bloco Carbono",
+      "subtitle": "Foto com degradê no topo + divisor central com ícone + bloco carbono (#070D17)",
+      "reference_note": "Inspirado no padrão Finclass Dark Split: foto no topo fundindo com o fundo carbono, divisor central e chamada centralizada com pílula lima.",
+      "default_caption_style": "didatico_direto",
+      "default_media_layout": "hero_backdrop",
+      "swatch": ["#070D17", "#FFFFFF", "#B6F23C"]
+    },
+    {
+      "id": "social_thread",
+      "primary": true,
+      "name": "Post Social / Thread",
+      "subtitle": "Fundo carbono (#070D17) + perfil verificado no topo + texto amplo + mídia 18px",
+      "reference_note": "Inspirado em posts nativos de X e Threads: cabeçalho com foto circular verificada, texto direto ocupando toda a largura e anexo inferior.",
+      "default_caption_style": "didatico_direto",
+      "default_media_layout": "media_single",
+      "swatch": ["#070D17", "#B6F23C", "#FFFFFF"]
+    }
+  ],
+  "media_types": [
+    {
+      "id": "photo",
+      "label": "Foto / Cenário",
+      "visual_rule": "Foco centralizado (50%), sem puxar o corte para o topo. Preserva paisagens, produtos e cenas amplas em moldura proporcional.",
+      "when_to_use": "Ambientes, prédios, produtos, eventos, cenas jornalísticas horizontais."
+    },
+    {
+      "id": "portrait",
+      "label": "Retrato / Pessoa",
+      "visual_rule": "Foco superior (16%) para preservar cabeça e olhos, além de ajuste automático para colunas verticais evitando cortes no rosto.",
+      "when_to_use": "Fotos de executivos, entrevistados, autores ou rostos em destaque."
+    },
+    {
+      "id": "logo",
+      "label": "Logo / Marca",
+      "visual_rule": "Mantém proporção 100% íntegra em fundo limpo. Nunca sofre crop na miniatura nem no slide; exibe inteiro no quadro ou em selo pílula/circular conforme escolha.",
+      "when_to_use": "Logotipos de empresas, bancos, órgãos públicos ou símbolos institucionais."
+    },
+    {
+      "id": "screenshot",
+      "label": "Captura / Documento",
+      "visual_rule": "Sempre enquadrado inteiro (contain) dentro de card editorial contrastante com bordas preservadas para leitura integral de textos.",
+      "when_to_use": "Recortes de notícias, documentos, publicações em redes sociais, telas de aplicativo ou extratos."
+    },
+    {
+      "id": "chart",
+      "label": "Gráfico / Dados",
+      "visual_rule": "Sempre inteiro (contain) sobre painel claro analítico (#F8FAFC com borda sutil) para manter eixos, linhas e números visíveis mesmo em temas escuros.",
+      "when_to_use": "Gráficos de ações, séries históricas, infográficos numéricos ou tabelas comparativas."
+    }
+  ],
+  "media_fit_modes": [
+    {
+      "id": "auto",
+      "label": "Automática (pelo tipo)",
+      "short_hint": "Decide o enquadramento ideal a partir do Tipo escolhido e das proporções reais.",
+      "when_to_use": "Uso padrão recomendado na maioria das lâminas."
+    },
+    {
+      "id": "contain",
+      "label": "Inteira no quadro (sem cortes)",
+      "short_hint": "Garante 100% da imagem dentro de sua própria coluna/espaço, sem sobrepor outra mídia.",
+      "when_to_use": "Quando quiser exibir uma logo, captura, gráfico ou foto panorâmica inteira em destaque próprio."
+    },
+    {
+      "id": "cover",
+      "label": "Preencher quadro todo",
+      "short_hint": "Ocupa toda a altura e largura do espaço mantendo o foco (topo p/ retrato, centro p/ cenário).",
+      "when_to_use": "Fotos de cobertura e retratos em colunas ou capas."
+    },
+    {
+      "id": "overlay_pill",
+      "label": "Selo pílula / retangular sobreposto",
+      "short_hint": "Flutua a imagem em cartão retangular arredondado sobre outra foto, sem deformar marcas largas.",
+      "when_to_use": "Logotipos horizontais, emblemas largos ou etiquetas visuais sobre fotos."
+    },
+    {
+      "id": "overlay_circle",
+      "label": "Selo circular sobreposto",
+      "short_hint": "Flutua a imagem dentro de um medalhão circular limpo sobre a composição principal.",
+      "when_to_use": "Avatares de pessoas, ícones ou marcas compactas/quadradas."
+    }
+  ],
+  "media_layouts": [
+    {
+      "id": "auto",
+      "label": "Automática (inspetor visual)",
+      "description": "Escolhe a melhor disposição conforme quantidade, proporção, tipo e exibição de cada mídia."
+    },
+    {
+      "id": "hero_backdrop",
+      "label": "Fundo protagonista (+ selos opcionais)",
+      "description": "Imagens principais ocupam o destaque; itens em modo Selo flutuam limpos acima."
+    },
+    {
+      "id": "split_columns",
+      "label": "Colunas lado a lado (50/50 ou 3×)",
+      "description": "Divide as imagens principais em colunas proporcionais respeitando o enquadramento individual de cada uma."
+    },
+    {
+      "id": "framed_card",
+      "label": "Moldura proporcional central",
+      "description": "Quadro arredondado único que preserva a mídia inteira sobre fundo contrastante, sem cortes."
+    },
+    {
+      "id": "split_wide",
+      "label": "Assimétrico 46% / 54% lado a lado",
+      "description": "Combina uma mídia principal à esquerda (foto ou retrato) com uma evidência ou gráfico amplo à direita."
+    },
+    {
+      "id": "media_single",
+      "label": "Quadro único amplo (leitura máxima)",
+      "description": "Maximiza área útil para uma captura, documento, gráfico ou foto panorâmica única."
+    },
+    {
+      "id": "media_pair",
+      "label": "Dupla de quadros lado a lado",
+      "description": "Exibe 2 evidências, gráficos ou capturas lado a lado em alta largura abaixo do texto curto."
+    },
+    {
+      "id": "split_card_text",
+      "label": "Cartão 50/50 (mídia à esq. + destaque à dir.)",
+      "description": "Cartão escuro dividido meio a meio com imagem vertical íntegra de um lado e tese/citação editorial do outro."
+    },
+    {
+      "id": "quote_card",
+      "label": "Card de citação em destaque",
+      "description": "Bloco sólido com aspas grandes e atribuição visual com avatar opcional."
+    },
+    {
+      "id": "timeline_row",
+      "label": "Linha do tempo horizontal (3 colunas)",
+      "description": "Organiza as etapas em 3 cartões cronológicos lado a lado (mídias opcionais atuam como ícones dos nós)."
+    },
+    {
+      "id": "editorial_below",
+      "label": "Texto acima e mídia proporcional abaixo",
+      "description": "Fluxo narrativo limpo embaixo do texto; ajusta retratos verticais para coluna equilibrada evitando achatamento."
+    }
+  ],
+  "carousel_archetypes": [
+    {
+      "id": "cover_hook",
+      "label": "Capa (Gancho)",
+      "when_to_use": "Obrigatória na lâmina 1. Abre o carrossel com uma tese forte e composição protagonista.",
+      "visual_summary": "Título principal de destaque com resumo curto e visual alinhado ao estilo escolhido.",
+      "example_text": "Como juros, margens e previsibilidade definem o valor real de um ativo."
+    },
+    {
+      "id": "editorial_statement",
+      "label": "Thread / Editorial",
+      "when_to_use": "Lâminas explicativas do miolo focadas em leitura rápida, conceito-chave e respiro visual.",
+      "visual_summary": "Título limpo no topo seguido por parágrafos curtos com destaque pontual e mídia complementar.",
+      "example_text": "O mercado precifica previsibilidade e geração de caixa muito além da manchete do dia."
+    },
+    {
+      "id": "media_focus",
+      "label": "Foco em Mídia / Evidência",
+      "when_to_use": "Quando o ponto central da lâmina é mostrar documentos, gráficos, capturas de tela ou imagens comparativas legíveis.",
+      "visual_summary": "Texto enxuto no terço superior liberando cerca de 70% da lâmina para quadros amplos sem cortes.",
+      "example_text": "Os registros públicos mais recentes mostram como o mercado reage antes mesmo do balanço."
+    },
+    {
+      "id": "quote_highlight",
+      "label": "Card de Citação Marcante",
+      "when_to_use": "Para destacar uma declaração real, regra econômica atemporal ou frase síntese impactante.",
+      "visual_summary": "Cartão sólido contrastante com aspas grandes e atribuição visual, ou divisão 50/50 entre imagem e tese.",
+      "example_text": "Quando o risco se concentra em uma única variável, a margem de segurança deixa de ser opcional."
+    },
+    {
+      "id": "context_alert",
+      "label": "Alerta / Cenário",
+      "when_to_use": "Quando quiser dar peso a um número de impacto ou sinal de alerta macroeconômico ou setorial.",
+      "visual_summary": "Cartão destacado contendo número grande em evidência ao lado do rótulo explicativo e texto de impacto.",
+      "example_text": "Variações bruscas no custo de captação acendem sinal de cautela nas margens operacionais."
+    },
+    {
+      "id": "data_comparison",
+      "label": "Comparação em Barras",
+      "when_to_use": "Para comparar 2 a 4 alternativas numéricas, rentabilidades líquidas, indicadores ou pesos.",
+      "visual_summary": "Barras horizontais proporcionais automáticas destacando a opção vencedora.",
+      "example_text": "Comparativo visual proporcional entre alternativas líquidas no mesmo horizonte de prazo."
+    },
+    {
+      "id": "step_by_step",
+      "label": "Etapas / Timeline",
+      "when_to_use": "Para explicar processos sequenciais em 3 passos práticos ou linha do tempo de eventos.",
+      "visual_summary": "Renderiza em cartões empilhados numerados (01, 02, 03) ou em 3 colunas horizontais na linha do tempo.",
+      "example_text": "Etapa 01: Fato inicial • Etapa 02: Reação do mercado • Etapa 03: Impacto prático."
+    },
+    {
+      "id": "myth_vs_truth",
+      "label": "Mito vs. Realidade",
+      "when_to_use": "Para corrigir uma crença popular errada confrontando o senso comum contra o dado verificado.",
+      "visual_summary": "Dois blocos contrastantes empilhados: Percepção Comum (alerta) e Efeito Real nos Dados (verde/navy).",
+      "example_text": "Percepção comum vs. o que os números oficiais realmente demonstram no prazo analisado."
+    },
+    {
+      "id": "receipt_breakdown",
+      "label": "Extrato / Recibo",
+      "when_to_use": "Para detalhar o passo a passo de uma conta com deduções, taxas, impostos e saldo líquido.",
+      "visual_summary": "Cartão estilo extrato financeiro com recorte serrilhado, deduções destacadas e linha final de total.",
+      "example_text": "Valor base, acréscimo bruto, deduções aplicáveis e saldo líquido final destacado."
+    },
+    {
+      "id": "closing_cta",
+      "label": "Fechamento / CTA",
+      "when_to_use": "Obrigatória na última lâmina. Fecha a tese com maturidade e convida ao salvamento ou debate.",
+      "visual_summary": "Cartão institucional escuro com marca Renda Simples, mensagem conclusiva e aviso educativo CVM.",
+      "example_text": "Processo acima de manchete: salve este guia para revisar seus critérios antes de decidir."
+    }
+  ],
+  "caption_styles": [
+    {
+      "id": "auto",
+      "label": "Automático pelo modelo visual",
+      "description": "Combina automaticamente a voz recomendada ao modelo visual selecionado.",
+      "structure": "1. Abertura contextual • 2. Desenvolvimento didático • 3. CTA de salvamento",
+      "tone": "Adaptável ao estilo visual",
+      "example_snippet": "Usa Analítico de Mercado nos estilos editoriais/dark, Didático nos estilos thread/emoldurado e Patrimonial no estilo jornalístico."
+    },
+    {
+      "id": "analitico_mercado",
+      "label": "Analítico de Mercado (Jornalístico)",
+      "description": "Manchete factual direta nos 125 caracteres iniciais, causa e efeito econômico neutro e convite a debate.",
+      "structure": "1. Fato e impacto imediato • 2. Contexto econômico neutro • 3. Chamada para salvar e opinar",
+      "tone": "Sóbrio, objetivo e informativo",
+      "example_snippet": "Por que os juros futuros oscilam mesmo antes de qualquer mudança oficial nas taxas?\n\nQuando a previsibilidade fiscal ou corporativa cai, investidores passam a exigir um prêmio maior para travar prazos longos.\n\nNo carrossel acima, detalhamos os três sinais que ajudam a ler esse movimento sem ruído.\n\nQual indicador você acompanha primeiro antes de decidir um aporte? Comente abaixo.\n\n⚖️ Aviso Legal (CVM Resolução 20/2021): Conteúdo estritamente educativo com base em dados públicos verificados. Não constitui recomendação de investimento."
+    },
+    {
+      "id": "didatico_direto",
+      "label": "Didático Conversacional (Thread / Direto)",
+      "description": "Quebra de expectativa na linha 1, micro-parágrafos escaneáveis com até 3 tópicos práticos e chamada para enviar ou salvar.",
+      "structure": "1. Gancho curto de contraste • 2. Explicação em duas frases • 3. Lista com até 3 pontos • 4. CTA prático",
+      "tone": "Claro, acessível e prático",
+      "example_snippet": "Um número alto na manchete nem sempre significa vantagem real para quem olha só o curto prazo.\n\nO que define consistência financeira ao longo dos ciclos é entender como custos, margens e liquidez conversam entre si.\n\nTrês pontos práticos para observar antes de tomar decisão:\n• Qual é a previsibilidade do fluxo de caixa no horizonte analisado;\n• Quais custos, impostos ou riscos ficam escondidos na taxa bruta;\n• Se o prazo do ativo combina com a sua necessidade real.\n\nSalve este resumo para consultar depois e envie a quem acompanha o mercado com calma.\n\n⚖️ Aviso Legal (CVM Resolução 20/2021): Conteúdo estritamente educativo com base em dados públicos verificados. Não constitui recomendação de investimento."
+    },
+    {
+      "id": "patrimonial_dados",
+      "label": "Dados & Longo Prazo (Patrimonial)",
+      "description": "Dado histórico ou princípio atemporal na abertura, contraste entre ruído e fundamento e pergunta reflexiva de horizonte.",
+      "structure": "1. Tese de longo prazo • 2. Ruído diário vs. fundamento • 3. Destaque de lâmina-chave • 4. Pergunta reflexiva",
+      "tone": "Calmo, maduro e patrimonial",
+      "example_snippet": "Em janelas de 10 anos, ruídos semanais raramente alteram quem constrói patrimônio com método.\n\nO noticiário diário empurra decisões por impulso, mas a saúde estrutural de uma carteira mora no equilíbrio entre caixa, prazos e diversificação.\n\nObserve no carrossel como a previsibilidade pesa mais que apostas isoladas.\n\nQual critério você coloca em primeiro lugar para decisões acima de 5 anos?\n\n⚖️ Aviso Legal (CVM Resolução 20/2021): Conteúdo estritamente educativo com base em dados públicos verificados. Não constitui recomendação de investimento."
+    }
+  ],
+  "radar_styles": [
+    {
+      "id": "editorial_fullbleed",
+      "primary": true,
+      "name": "Foto Cheia Limpa",
+      "subtitle": "Foto 100% sangrada + texto limpo sobre vinheta + marca discreta nos cantos",
+      "reference_note": "Inspirado no padrão Bloomberg Línea: fotografia protagonista sem cortes, tipografia limpa em branco e assinatura posicionada nos cantos.",
+      "default_caption_style": "analitico_mercado",
+      "default_media_layout": "hero_backdrop",
+      "swatch": ["#070D17", "#FFFFFF", "#B6F23C"]
+    },
+    {
+      "id": "editorial_grifado",
+      "primary": true,
+      "name": "Foto Cheia Grifada",
+      "subtitle": "Foto 100% sangrada + tarjas brancas de marca-texto + destaque lima pontual",
+      "reference_note": "Inspirado no padrão InfoMoney e Bloomberg marca-texto: faixas brancas por linha com texto escuro forte e destaque em verde-lima.",
+      "default_caption_style": "analitico_mercado",
+      "default_media_layout": "hero_backdrop",
+      "swatch": ["#FFFFFF", "#070D17", "#B6F23C"]
+    },
+    {
+      "id": "editorial_split",
+      "primary": true,
+      "name": "Foto 65% + Bloco Editorial",
+      "subtitle": "Foto superior (~65%) + bloco claro (#F6F5F1) na base com marca e manchete",
+      "reference_note": "Inspirado no padrão editorial claro: imagem dominante no topo sem espaço morto e bloco institucional em papel quente na base.",
+      "default_caption_style": "patrimonial_dados",
+      "default_media_layout": "hero_backdrop",
+      "swatch": ["#F6F5F1", "#0B1F3A", "#B6F23C"]
+    },
+    {
+      "id": "editorial_split_dark",
+      "primary": true,
+      "name": "Foto 60% + Bloco Carbono",
+      "subtitle": "Foto com degradê no topo + divisor central com ícone + bloco carbono (#070D17)",
+      "reference_note": "Inspirado no padrão Finclass Dark Split: foto no topo fundindo com o fundo carbono, divisor central e chamada centralizada com pílula lima.",
+      "default_caption_style": "didatico_direto",
+      "default_media_layout": "hero_backdrop",
+      "swatch": ["#070D17", "#FFFFFF", "#B6F23C"]
+    },
+    {
+      "id": "social_thread",
+      "primary": true,
+      "name": "Post Social / Thread",
+      "subtitle": "Fundo carbono (#070D17) + perfil verificado no topo + texto amplo + mídia 18px",
+      "reference_note": "Inspirado em posts nativos de X e Threads: cabeçalho com foto circular verificada, texto direto ocupando toda a largura e anexo inferior.",
+      "default_caption_style": "didatico_direto",
+      "default_media_layout": "media_single",
+      "swatch": ["#070D17", "#B6F23C", "#FFFFFF"]
+    }
+  ]
+}
