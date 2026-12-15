@@ -5,6 +5,8 @@ import re
 from pathlib import Path
 from typing import Any, Literal
 
+from src.script.schemas import normalize_reel_preset
+
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 CONFIG_DIR = PROJECT_ROOT / "config"
@@ -187,20 +189,22 @@ def build_writer_system_prompt(
         if guidelines_path.is_file():
             format_block = format_block + "\n\n" + guidelines_path.read_text(encoding="utf-8").strip()
         design_catalog = {
-            "direction_mode": "adaptive_director",
+            "reel_presets": ["editorial_news", "motion_explainer"],
             "caption_modes": ["progressive_clean", "highlighted_strip"],
             "transitions": ["contrast_flip", "camera_pan", "push", "whip", "slide", "dissolve"],
             "surface_themes": ["auto", "dark", "paper", "lime"],
             "bgm_tracks": ["editorial_pulse", "calm_ambient", "none"],
-            "reels_components": {
-                "KineticBeat": "Impacto tipográfico em tela cheia (Carbono/Papel/Lima, sem caixa) — ideal para ganchos, viradas e fechamento",
-                "GenerativeMotion": "Palco vetorial sob medida (scene_layout: radial_gauge, balance_scale, concentric_ripple, vertical_pillars, funnel_flow, connected_canvas) usando substantivos e dados reais do tema",
-                "ProgressiveLineChart": "Curva matemática animada com dados coerentes (exponencial real se citar aceleração; nunca achata no topo)",
-                "AnimatedVersusDuel": "Comparativo proporcional animado entre 2 forças ou alternativas (ex.: CDB vs Poupança, risco vs retorno)",
-                "MechanismFlow": "Fluxo causal A -> B -> C desenhado em sincronia com a fala",
-                "MultiImageGrid": "Destaque sincronizado para 2 a 4 pessoas, empresas ou ativos citados na fala (todos os nomes representados sem cortar o 3º ou 4º)",
-                "GuidedEvidenceTour": "Evidência documental / recorte ampliado com leitura clara",
-                "SplitMediaEditorial": "Foto/mídia editorial sangrada (cover limpo) + foco curto",
+            "sfx_cues": ["whoosh", "pop", "tick", "none"],
+            "reels_acts": {
+                "FullBleedEditorial": "Foto sangrada com Ken Burns + manchete curta + stamp/marca-texto na action_word",
+                "EvidenceSpotlight": "Print, notícia ou citação com pan & zoom direto para o trecho falado na action_word",
+                "MultiImageGrid": "Destaque sincronizado para 2 a 4 pessoas, empresas ou ativos citados na fala",
+                "KineticContrast": "Tipografia em tela cheia (Carbono/Papel/Lima) com premissa falsa riscada revelando a tese na action_word",
+                "DominoChain": "3 a 4 blocos com substantivos reais do tema que tombam em cascata na action_word",
+                "StressFracture": "Pilar/estrutura central sustentando carga do tema com fissura animada na action_word",
+                "BreakingDataChart": "Curva ou barras com matemática honesta e mesma unidade; ponto de inflexão na action_word",
+                "TerminalRiskPanel": "Painel financeiro tabular-nums com linhas sequenciais (escala qualitativa quando não houver % factual)",
+                "ClosingCTA": "Ato obrigatório da última cena: pergunta curta de engajamento + CTA para seguir @rendasimplesbrasil",
             },
         }
 
@@ -215,7 +219,11 @@ def build_writer_system_prompt(
         if preferred_visual_style and preferred_visual_style != "auto":
             pref_notes.append(f"Use obrigatoriamente `visual_style: \"{preferred_visual_style}\"` no topo do JSON.")
         if fmt == "reels" and preferred_direction_mode and preferred_direction_mode != "auto":
-            pref_notes.append(f"Use obrigatoriamente `direction_mode: \"{preferred_direction_mode}\"` no topo do JSON e escolha os componentes/transições condizentes com esse modo.")
+            resolved_preset = normalize_reel_preset(preferred_direction_mode)
+            pref_notes.append(
+                f"Use obrigatoriamente `reel_preset: \"{resolved_preset}\"` (e `direction_mode: \"{resolved_preset}\"`) "
+                "no topo do JSON, escolhendo atos condizentes com esse preset."
+            )
         if fmt != "reels" and preferred_caption_style and preferred_caption_style != "auto":
             pref_notes.append(f"Use obrigatoriamente `caption_style: \"{preferred_caption_style}\"` e redija `instagram_caption` seguindo esse estilo.")
         if pref_notes:
@@ -241,14 +249,14 @@ def build_writer_system_prompt(
     else:
         parts.append(
             f"INSTRUÇÃO FINAL DE GUARDRAIL: Retorne APENAS JSON compatível estritamente com {schema_target}. "
-            "Atue como Diretor Inteligente Adaptativo (`direction_mode: \"adaptive_director\"`) 100% agnóstico de tema. "
-            "Construa um roteiro de vídeo contínuo, conversacional e persuasivo entre 48 segundos e 1 minuto e 50 segundos "
-            "(nunca abaixo de 40s e nunca acima de 2m30s; 7 a 12 cenas com 1 a 3 `spoken_segments` naturais por cena). "
-            "Escreva `headline` curta e visual (4 a 10 palavras — a narração explica os detalhes, o palco entrega 1 foco limpo sem competir com a legenda). "
-            "PROIBIDO repetir o mesmo `visual_component` em cenas seguidas; alterne atos de tela cheia (`KineticBeat`, `GenerativeMotion`, `ProgressiveLineChart`, `AnimatedVersusDuel`, `MechanismFlow`, `MultiImageGrid`, `SplitMediaEditorial`). "
-            "PROIBIDO inventar percentuais (ex.: 85%, 100%) ou misturar unidades incompatíveis no mesmo gráfico. "
-            "Se citar crescimento exponencial em `ProgressiveLineChart`, forneça pontos com aceleração real crescente (delta crescente). "
-            "Preencha `media_query` APENAS para entidades concretas mencionadas na cena (pessoas, empresas, instituições reais — nunca conceitos abstratos) e deixe `null` nas cenas conceituais/matemáticas. "
-            "Mantenha `prop_id: null` em TODAS as cenas, preserve termos em inglês na grafia natural em `spoken_text` (sem `...`) e inclua o Aviso Legal CVM Res. 20/2021 na legenda."
+            "Use `reel_preset` (`\"editorial_news\"` ou `\"motion_explainer\"`) 100% agnóstico de tema. "
+            "CADÊNCIA OBRIGATÓRIA PARA TTS: média de 6 a 12 palavras por frase, com contraste retórico curto "
+            "(proibido parágrafo expositivo longo estilo artigo lido); duração padrão entre 40s e 65s (máx. 90s). "
+            "MICRO-BEATS: nenhuma cena pode passar de 3.5s sem mudança visual; declare `action_word` (nunca nas 2 últimas palavras) "
+            "e `sfx_cue` (`whoosh`, `pop`, `tick`, `none`) com `act_type` e `act_payload` do catálogo fechado (zero coordenadas x/y/w). "
+            "PROIBIDO repetir o mesmo `act_type` em cenas seguidas. "
+            "ÚLTIMA CENA OBRIGATÓRIA: `act_type: \"ClosingCTA\"` em 2 batidas faladas (pergunta curta de engajamento + CTA para seguir @rendasimplesbrasil). "
+            "PROIBIDO inventar percentuais (ex.: 85%, 100%) ou misturar unidades incompatíveis; mantenha `prop_id: null` em TODAS as cenas "
+            "e inclua o Aviso Legal CVM Res. 20/2021 na legenda."
         )
     return "\n\n".join(p for p in parts if p)

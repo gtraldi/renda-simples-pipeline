@@ -13,6 +13,7 @@ from src.script.schemas import (
     ReelsScript,
     SpokenSegment,
     StepItem,
+    normalize_reel_preset,
 )
 from src.script.topic_context import TOPIC_CATEGORY_LABELS, classify_topic
 
@@ -299,10 +300,12 @@ def _mock_reels(
     brief: dict[str, Any],
     visual_style: Optional[str] = None,
     direction_mode: Optional[str] = None,
+    reel_preset: Optional[str] = None,
 ) -> ReelsScript:
     resolved_style = visual_style if visual_style and visual_style != "auto" else "editorial_grifado"
-    resolved_dir = direction_mode if direction_mode and direction_mode != "auto" else "explainer_editorial"
-    resolved_caption_mode = "highlighted_strip" if resolved_dir == "radar_news" else "progressive_clean"
+    raw_dir = reel_preset or direction_mode
+    resolved_preset = normalize_reel_preset(raw_dir, fallback="editorial_news")
+    resolved_caption_mode = "highlighted_strip" if str(raw_dir or "").strip().lower() == "radar_news" else "progressive_clean"
 
     category = classify_topic(brief["topic"])
     if category != "renda_fixa_sim":
@@ -310,7 +313,7 @@ def _mock_reels(
             brief,
             category,
             visual_style=resolved_style,
-            direction_mode=resolved_dir,
+            reel_preset=resolved_preset,
             caption_mode=resolved_caption_mode,
         )
 
@@ -320,6 +323,116 @@ def _mock_reels(
     cdb = sim["cdb"]
     poup = sim["poupanca"]
     diff = sim["cdb_vs_poupanca_diff"]
+    bank_assets = brief.get("available_media_assets") or []
+    media_items = [
+        {"url": a["url"], "caption": a.get("label"), "media_type": a.get("media_type")}
+        for a in bank_assets
+        if a.get("url")
+    ]
+    evidence_items = [
+        m for m in media_items if str(m.get("media_type") or "").lower() in ("screenshot", "chart", "logo")
+    ]
+    photo_items = [m for m in media_items if m not in evidence_items]
+    use_media = resolved_preset == "editorial_news" and len(media_items) > 0
+    photo_primary = [photo_items[0]] if photo_items else (media_items[:1] if use_media else [])
+    photo_secondary = [photo_items[1]] if len(photo_items) >= 2 else photo_primary
+    evidence_primary = (
+        [evidence_items[0]]
+        if evidence_items
+        else (
+            [{**media_items[1], "fit_mode": "contain"}]
+            if len(media_items) >= 2
+            else ([{**media_items[0], "fit_mode": "contain"}] if use_media else [])
+        )
+    )
+    multi_imgs = media_items[:4] if (use_media and len(media_items) >= 2) else photo_primary
+
+    def _s1_act() -> tuple[str, dict[str, Any], list[dict[str, Any]]]:
+        if use_media and photo_primary:
+            return ("FullBleedEditorial", {"stamp_text": "ALERTA", "highlight_mode": "stamp", "focal_y": 20}, photo_primary)
+        return (
+            "KineticContrast",
+            {
+                "false_premise": "Poupança protege seu dinheiro",
+                "true_premise": f"Você deixa {_brl(diff)} na mesa",
+                "strike_style": "danger_strike",
+            },
+            [],
+        )
+
+    def _media_or_act(
+        act_when_media: str,
+        payload_when_media: dict[str, Any],
+        imgs: list[dict[str, Any]],
+        fallback_act: str,
+        fallback_payload: dict[str, Any],
+    ) -> tuple[str, dict[str, Any], list[dict[str, Any]]]:
+        if use_media and imgs:
+            return (act_when_media, payload_when_media, imgs)
+        return (fallback_act, fallback_payload, [])
+
+    s1_type, s1_payload, s1_imgs = _s1_act()
+    s2_type, s2_payload, s2_imgs = _media_or_act(
+        "EvidenceSpotlight",
+        {"focus_region": "top", "highlight_phrase": f"Diferença de {_brl(diff)}"},
+        evidence_primary,
+        "BreakingDataChart",
+        {
+            "chart_kind": "bars",
+            "unit": "R$",
+            "points": [
+                {"label": "Poupança", "value": round(poup["net_total"], 2), "display_value": _brl(poup["net_total"])},
+                {"label": "CDB 100%", "value": round(cdb["net_total"], 2), "display_value": _brl(cdb["net_total"]), "accent": True},
+            ],
+            "inflection_label": f"+{_brl(diff)}",
+        },
+    )
+    s4_type, s4_payload, s4_imgs = _media_or_act(
+        "MultiImageGrid" if len(multi_imgs) >= 2 else "FullBleedEditorial",
+        {"entity_labels": [str(m.get("caption") or f"Item {i + 1}") for i, m in enumerate(multi_imgs)]}
+        if len(multi_imgs) >= 2
+        else {"stamp_text": _pct(rates["selic_meta"]), "highlight_mode": "stamp", "focal_y": 20},
+        multi_imgs,
+        "BreakingDataChart",
+        {
+            "chart_kind": "line",
+            "unit": "R$",
+            "points": [
+                {"label": "M0", "value": round(inp["principal"], 2)},
+                {"label": f"M{max(1, inp['months'] // 3)}", "value": round(inp["principal"] + cdb["net_profit"] * 0.31, 2)},
+                {"label": f"M{max(2, (inp['months'] * 2) // 3)}", "value": round(inp["principal"] + cdb["net_profit"] * 0.64, 2)},
+                {"label": f"M{inp['months']}", "value": round(cdb["net_total"], 2), "accent": True},
+            ],
+            "secondary_points": [
+                {"label": "M0", "value": round(inp["principal"], 2)},
+                {"label": f"M{max(1, inp['months'] // 3)}", "value": round(inp["principal"] + poup["net_profit"] * 0.32, 2)},
+                {"label": f"M{max(2, (inp['months'] * 2) // 3)}", "value": round(inp["principal"] + poup["net_profit"] * 0.65, 2)},
+                {"label": f"M{inp['months']}", "value": round(poup["net_total"], 2)},
+            ],
+            "inflection_label": _brl(cdb["net_total"]),
+        },
+    )
+    s6_type, s6_payload, s6_imgs = _media_or_act(
+        "FullBleedEditorial",
+        {"stamp_text": "PERDA REAL", "highlight_mode": "highlighter", "focal_y": 20},
+        photo_secondary,
+        "KineticContrast",
+        {"false_premise": "Saldo parado protege", "true_premise": "Inflação corrói ganho", "strike_style": "danger_strike"},
+    )
+    s7_type, s7_payload, s7_imgs = _media_or_act(
+        "EvidenceSpotlight",
+        {"focus_region": "bottom", "highlight_phrase": f"IR de {_pct_trim(sim['ir_rate_pct'])} só no lucro"},
+        evidence_primary,
+        "DominoChain",
+        {"blocks": ["IR só no lucro", "Liquidez D+0", "Saldo maior"], "impact_label": _brl(cdb["net_total"])},
+    )
+    s9_type, s9_payload, s9_imgs = _media_or_act(
+        "FullBleedEditorial",
+        {"stamp_text": "FGC", "highlight_mode": "stamp", "focal_y": 20},
+        photo_primary,
+        "StressFracture",
+        {"load_label": "Imprevistos", "pillar_label": "Reserva D+0", "fracture_risk": "Cobertura FGC", "accent_tone": "lime"},
+    )
 
     scenes = [
         ReelsScene(
@@ -327,191 +440,217 @@ def _mock_reels(
             tag="GANCHO",
             headline=f"{_brl(inp['principal'])} na ==Poupança== hoje?",
             highlight_value=_brl(inp["principal"]),
-            sub_label=f"Em {inp['months']} meses com a Selic em {_pct(rates['selic_meta'])}",
-            visual_component="KineticBeat",
-            prop_id=None,
+            sub_label=f"Em {inp['months']} meses com Selic em {_pct(rates['selic_meta'])}",
+            act_type=s1_type,
+            act_payload=s1_payload,
+            action_word="Poupança",
+            sfx_cue="pop",
+            media_images=s1_imgs,
             transition="contrast_flip",
-            sfx="pop",
-            visual_data={
-                "theme": "lime" if resolved_dir == "kinetic_punch" else "dark",
-                "lines": [
-                    f"{_brl(inp['principal'])} PARADOS",
-                    "NA POUPANÇA",
-                    f"DEIXAM {_brl(diff)} NA MESA.",
-                ],
-                "footnote": f"Simulação em {inp['months']} meses • Dados BCB",
-            },
             spoken_segments=[
                 SpokenSegment(
-                    display_text=f"Se você deixar {_brl(inp['principal'])} na Poupança hoje,",
-                    spoken_text=f"Se você deixar {_brl(inp['principal'])} na Poupança hoje,",
+                    display_text=f"Deixar {_brl_int(inp['principal'])} na Poupança parece seguro.",
+                    spoken_text=f"Deixar {_brl_int(inp['principal'])} na Poupança parece seguro.",
                 ),
                 SpokenSegment(
-                    display_text="olhe o quanto de dinheiro fica na mesa.",
-                    spoken_text="olhe o quanto de dinheiro fica na mesa.",
+                    display_text="Mas deixa dinheiro na mesa.",
+                    spoken_text="Mas deixa dinheiro na mesa.",
                 ),
             ],
         ),
         ReelsScene(
             index=2,
-            tag="A CURVA",
-            headline="A diferença cresce mês a mês",
-            highlight_value=_pct(rates["cdi_annual"]),
-            sub_label="Evolução do saldo líquido vs. Poupança",
-            visual_component="ProgressiveLineChart",
-            prop_id=None,
+            tag="DIFERENÇA",
+            headline="O custo oculto em 12 meses",
+            highlight_value=f"+{_brl(diff)}",
+            sub_label="Comparativo líquido oficial",
+            act_type=s2_type,
+            act_payload=s2_payload,
+            action_word="líquidos",
+            sfx_cue="tick",
+            media_images=s2_imgs,
             transition="camera_pan",
-            sfx="whoosh",
-            visual_data={
-                "title": f"EVOLUÇÃO EM {inp['months']} MESES",
-                "unit": "R$",
-                "points": [
-                    {"label": "M0", "value": round(inp["principal"], 2)},
-                    {"label": f"M{max(1, inp['months'] // 3)}", "value": round(inp["principal"] + cdb["net_profit"] * 0.31, 2)},
-                    {"label": f"M{max(2, (inp['months'] * 2) // 3)}", "value": round(inp["principal"] + cdb["net_profit"] * 0.64, 2)},
-                    {"label": f"M{inp['months']}", "value": round(cdb["net_total"], 2)},
-                ],
-                "secondary_points": [
-                    {"label": "M0", "value": round(inp["principal"], 2)},
-                    {"label": f"M{max(1, inp['months'] // 3)}", "value": round(inp["principal"] + poup["net_profit"] * 0.32, 2)},
-                    {"label": f"M{max(2, (inp['months'] * 2) // 3)}", "value": round(inp["principal"] + poup["net_profit"] * 0.65, 2)},
-                    {"label": f"M{inp['months']}", "value": round(poup["net_total"], 2)},
-                ],
-                "threshold": {"value": round(poup["net_total"], 2), "label": f"Poupança {_brl(poup['net_total'])}"},
-                "end_label": _brl(cdb["net_total"]),
-            },
             spoken_segments=[
                 SpokenSegment(
-                    display_text=f"Com a Selic em {_pct(rates['selic_meta'])} e o IPCA em {_pct(rates['ipca_12m'])},",
-                    spoken_text=f"Com a Selic em {_pct(rates['selic_meta'])} e o IPCA em {_pct(rates['ipca_12m'])},",
-                ),
-                SpokenSegment(
-                    display_text="o juro composto abre distância todos os meses.",
-                    spoken_text="o juro composto abre distância todos os meses.",
+                    display_text=f"Em {inp['months']} meses, ficam {_brl_int(diff)} líquidos na mesa.",
+                    spoken_text=f"Em {inp['months']} meses, ficam {_brl_int(diff)} líquidos na mesa.",
                 ),
             ],
         ),
         ReelsScene(
             index=3,
-            tag="ESCADA DE RISCO",
-            headline="Onde fica cada opção de liquidez",
-            highlight_value="Mesma segurança",
-            sub_label="Comparação objetiva de risco e retorno",
-            visual_component="SpotlightLadder",
-            prop_id=None,
+            tag="MECANISMO",
+            headline="Por que a Poupança ==trava==",
+            highlight_value="Teto legal",
+            sub_label="Regra acima de 8,5% ao ano",
+            act_type="DominoChain",
+            act_payload={"blocks": ["Selic > 8,5%", "Teto da Poupança", "CDI acompanha"], "impact_label": f"+{_brl(diff)}"},
+            action_word="trava",
+            sfx_cue="pop",
             transition="camera_pan",
-            sfx="tick",
-            visual_data={
-                "title": "ESCADA DE LIQUIDEZ DIÁRIA",
-                "axis_left": "RISCO ↑",
-                "axis_right": "RETORNO ↑",
-                "items": [
-                    {"title": "Poupança Tradicional", "detail": "Aniversário mensal, perde para o CDI", "badge": _pct(rates["poupanca_annual_equiv"])},
-                    {"title": "CDB 100% CDI D+0", "detail": "Rendimento diário + cobertura FGC", "badge": _pct(rates["cdi_annual"])},
-                    {"title": "Tesouro Selic", "detail": "Risco soberano + liquidez diária", "badge": _pct(rates["selic_meta"])},
-                ],
-            },
+            surface_theme="paper",
             spoken_segments=[
                 SpokenSegment(
-                    display_text=f"No CDB a 100% do CDI, mesmo pagando {_pct_trim(sim['ir_rate_pct'])} de IR sobre o lucro,",
-                    spoken_text=f"No CDB a 100% do CDI, mesmo pagando {_pct_trim(sim['ir_rate_pct'])} de IR sobre o lucro,",
+                    display_text="Acima de oito e meio, ela trava.",
+                    spoken_text="Acima de oito e meio, ela trava.",
                 ),
                 SpokenSegment(
-                    display_text=f"seu saldo líquido chega a {_brl(cdb['net_total'])}.",
-                    spoken_text=f"seu saldo líquido chega a {_brl(cdb['net_total'])}.",
+                    display_text="A regra limita seu ganho mensal.",
+                    spoken_text="A regra limita seu ganho mensal.",
                 ),
             ],
         ),
         ReelsScene(
             index=4,
-            tag="NO BOLSO",
-            headline="O ganho líquido acumulado no período",
-            highlight_value=f"+{_brl(diff)}",
-            sub_label="Vantagem líquida no CDB",
-            visual_component="TimelineCounter",
-            prop_id=None,
-            transition="dissolve",
-            sfx="tick",
-            visual_data={
-                "title": "SALDO LÍQUIDO NO CDB 100% CDI",
-                "start_value": round(inp["principal"], 2),
-                "end_value": round(cdb["net_total"], 2),
-                "prefix": "R$ ",
-                "suffix": "",
-                "milestones": [
-                    {"label": "Início", "value": _brl(inp["principal"])},
-                    {"label": "Lucro bruto", "value": f"+{_brl(cdb['gross_profit'])}"},
-                    {"label": "IR retido", "value": f"-{_brl(cdb['ir_paid'])}"},
-                    {"label": "Líquido", "value": _brl(cdb["net_total"])},
-                ],
-            },
+            tag="A CURVA",
+            headline="O CDI descola todo mês",
+            highlight_value=_pct(rates["cdi_annual"]),
+            sub_label="Evolução do saldo líquido",
+            act_type=s4_type,
+            act_payload=s4_payload,
+            action_word="Selic",
+            sfx_cue="tick",
+            media_images=s4_imgs,
+            transition="camera_pan",
             spoken_segments=[
                 SpokenSegment(
-                    display_text=f"São {_brl(diff)} a mais em {inp['months']} meses",
-                    spoken_text=f"São {_brl(diff)} a mais em {inp['months']} meses",
-                ),
-                SpokenSegment(
-                    display_text="mantendo liquidez diária D+0 e cobertura do FGC.",
-                    spoken_text="mantendo liquidez diária D+0 e cobertura do FGC.",
+                    display_text=f"Com Selic alta em {_pct(rates['selic_meta'])}, o CDI descola.",
+                    spoken_text=f"Com Selic alta em {_pct(rates['selic_meta'])}, o CDI descola.",
                 ),
             ],
         ),
         ReelsScene(
             index=5,
-            tag="MECANISMO",
-            headline="Por que a Poupança ==trava== com juros altos",
-            highlight_value=f"+{_brl(diff)}",
-            sub_label="Engrenagem oficial da caderneta vs. CDB",
-            visual_component="MechanismFlow",
-            prop_id=None,
-            transition="camera_pan",
-            camera_move="pan_right",
-            surface_theme="paper",
-            sfx="whoosh",
-            visual_data={
-                "title": "COMO A REGRA AFETA SEU RETORNO",
-                "nodes": [
-                    {"title": "01. Selic acima de 8,5%", "detail": "Ativa o teto fixo da Poupança", "badge": "Regra"},
-                    {"title": "02. Poupança estaciona", "detail": "Paga 0,5% ao mês + TR sem acompanhar o CDI", "badge": _brl(poup["net_total"])},
-                    {"title": "03. CDB acompanha a Selic", "detail": "Rendimento diário entrega ganho líquido maior", "badge": _brl(cdb["net_total"])},
-                ],
+            tag="INFLAÇÃO",
+            headline="Inflação pressiona saldo parado",
+            highlight_value=_pct(rates["ipca_12m"]),
+            sub_label="Poder de compra em jogo",
+            act_type="StressFracture",
+            act_payload={
+                "load_label": f"IPCA {_pct(rates['ipca_12m'])}",
+                "pillar_label": "Saldo na Poupança",
+                "fracture_risk": "Ganho real apertado",
+                "accent_tone": "danger_rose",
             },
+            action_word="pressiona",
+            sfx_cue="pop",
+            transition="push",
             spoken_segments=[
                 SpokenSegment(
-                    display_text="Sempre que a Selic supera oito e meio por cento, a Poupança trava no teto legal,",
-                    spoken_text="Sempre que a Selic supera oito e meio por cento, a Poupança trava no teto legal,",
-                ),
-                SpokenSegment(
-                    display_text="enquanto o CDB acompanha a taxa básica todos os dias úteis.",
-                    spoken_text="enquanto o CDB acompanha a taxa básica todos os dias úteis.",
+                    display_text=f"A inflação de {_pct(rates['ipca_12m'])} pressiona seu saldo.",
+                    spoken_text=f"A inflação de {_pct(rates['ipca_12m'])} pressiona seu saldo.",
                 ),
             ],
         ),
         ReelsScene(
             index=6,
+            tag="CONTRASTE",
+            headline="Saldo parado perde poder",
+            highlight_value="Poder real",
+            sub_label="Não é proteção",
+            act_type=s6_type,
+            act_payload=s6_payload,
+            action_word="proteção",
+            sfx_cue="pop",
+            media_images=s6_imgs,
+            transition="contrast_flip",
+            surface_theme="paper",
+            spoken_segments=[
+                SpokenSegment(
+                    display_text="Saldo parado não é proteção; é perda silenciosa no bolso.",
+                    spoken_text="Saldo parado não é proteção; é perda silenciosa no bolso.",
+                ),
+            ],
+        ),
+        ReelsScene(
+            index=7,
+            tag="IMPOSTO",
+            headline="O IR não muda o vencedor",
+            highlight_value=_pct_trim(sim["ir_rate_pct"]),
+            sub_label="Desconto apenas sobre o lucro",
+            act_type=s7_type,
+            act_payload=s7_payload,
+            action_word="imposto",
+            sfx_cue="whoosh",
+            media_images=s7_imgs,
+            transition="camera_pan",
+            spoken_segments=[
+                SpokenSegment(
+                    display_text=f"Mesmo com {_pct_trim(sim['ir_rate_pct'])} de imposto, o CDB vence.",
+                    spoken_text=f"Mesmo com {_pct_trim(sim['ir_rate_pct'])} de imposto, o CDB vence.",
+                ),
+            ],
+        ),
+        ReelsScene(
+            index=8,
+            tag="NO BOLSO",
+            headline="Resultado líquido no prazo",
+            highlight_value=_brl(cdb["net_total"]),
+            sub_label="Comparativo final",
+            act_type="TerminalRiskPanel",
+            act_payload={
+                "panel_title": "COMPARATIVO LÍQUIDO",
+                "rows": [
+                    {"label": "Poupança", "status": _brl(poup["net_total"]), "severity": "neutral"},
+                    {"label": "CDB 100% CDI", "status": _brl(cdb["net_total"]), "severity": "lime"},
+                    {"label": "Diferença", "status": f"+{_brl(diff)}", "severity": "lime"},
+                ],
+                "intensity_label": f"+{_brl(diff)}",
+            },
+            action_word="líquido",
+            sfx_cue="tick",
+            transition="dissolve",
+            spoken_segments=[
+                SpokenSegment(
+                    display_text=f"Saldo final líquido: {_brl_int(cdb['net_total'])}.",
+                    spoken_text=f"Saldo final líquido: {_brl_int(cdb['net_total'])}.",
+                ),
+            ],
+        ),
+        ReelsScene(
+            index=9,
+            tag="SEGURANÇA",
+            headline="Liquidez diária e proteção FGC",
+            highlight_value="D+0",
+            sub_label="Mesma garantia bancária",
+            act_type=s9_type,
+            act_payload=s9_payload,
+            action_word="resgate",
+            sfx_cue="tick",
+            media_images=s9_imgs,
+            transition="camera_pan",
+            spoken_segments=[
+                SpokenSegment(
+                    display_text="Você mantém resgate diário e garantia oficial do FGC.",
+                    spoken_text="Você mantém resgate diário e garantia oficial do FGC.",
+                ),
+            ],
+        ),
+        ReelsScene(
+            index=10,
             tag="FECHAMENTO",
-            headline="Método vence ==inércia== na renda fixa",
-            highlight_value=f"+{_brl(diff)}",
-            sub_label="Salve para consultar antes de investir",
-            visual_component="HeroThesisBoard",
-            prop_id=None,
+            headline="Sua reserva rende no CDI?",
+            highlight_value="@rendasimplesbrasil",
+            sub_label="Comente e siga o perfil",
+            act_type="ClosingCTA",
+            act_payload={
+                "engagement_question": "Sua reserva hoje rende no CDI?",
+                "cta_line": "Segue a Renda Simples sem ruído.",
+                "handle": "@rendasimplesbrasil",
+            },
+            action_word="reserva",
+            sfx_cue="pop",
             transition="dissolve",
             camera_move="pull_out",
             surface_theme="dark",
-            sfx="pop",
-            visual_data={
-                "badge": "RENDA SIMPLES • DADOS BCB",
-                "metric": f"+{_brl(diff)}",
-                "caption": "Compare sempre o rendimento líquido com a mesma segurança.",
-            },
-            visual_beats=[
-                {"text": "Mesma garantia do FGC com liquidez diária D+0.", "trigger_word": "calma", "accent_value": "D+0"},
-                {"text": "Salve este vídeo para revisar sua reserva de emergência.", "trigger_word": "Salve"},
-            ],
             spoken_segments=[
                 SpokenSegment(
-                    display_text="Salve este vídeo e siga o Renda Simples para decidir com calma e dados reais.",
-                    spoken_text="Salve este vídeo e siga o Renda Simples para decidir com calma e dados reais.",
+                    display_text="Sua reserva hoje rende no CDI?",
+                    spoken_text="Sua reserva hoje rende no CDI?",
+                ),
+                SpokenSegment(
+                    display_text="Segue a Renda Simples sem ruído.",
+                    spoken_text="Segue a Renda Simples sem ruído.",
                 ),
             ],
         ),
@@ -519,7 +658,8 @@ def _mock_reels(
 
     return ReelsScript(
         topic=brief["topic"],
-        direction_mode=resolved_dir,
+        reel_preset=resolved_preset,
+        direction_mode=resolved_preset,
         visual_style=resolved_style,
         caption_mode=resolved_caption_mode,
         scenes=scenes,
@@ -839,7 +979,7 @@ def _mock_general_reels(
     brief: dict[str, Any],
     category: str,
     visual_style: str = "editorial_grifado",
-    direction_mode: str = "explainer_editorial",
+    reel_preset: str = "editorial_news",
     caption_mode: str = "progressive_clean",
 ) -> ReelsScript:
     topic = brief["topic"]
@@ -851,176 +991,279 @@ def _mock_general_reels(
     ]
     cat_label = TOPIC_CATEGORY_LABELS.get(category, "Economia & Mercados")
     bank_assets = brief.get("available_media_assets") or []
-    lead_media = (
-        [{"url": a["url"], "caption": a.get("label"), "media_type": a.get("media_type")} for a in bank_assets[:2] if a.get("url")]
+    media_items = [
+        {"url": a["url"], "caption": a.get("label"), "media_type": a.get("media_type")}
+        for a in bank_assets
+        if a.get("url")
+    ]
+    evidence_items = [
+        m for m in media_items if str(m.get("media_type") or "").lower() in ("screenshot", "chart", "logo")
+    ]
+    photo_items = [m for m in media_items if m not in evidence_items]
+    use_editorial_media = reel_preset == "editorial_news" and len(media_items) > 0
+    photo_primary = [photo_items[0]] if photo_items else (media_items[:1] if use_editorial_media else [])
+    photo_secondary = [photo_items[1]] if len(photo_items) >= 2 else photo_primary
+    evidence_primary = (
+        [evidence_items[0]]
+        if evidence_items
+        else (
+            [{**media_items[1], "fit_mode": "contain"}]
+            if len(media_items) >= 2
+            else ([{**media_items[0], "fit_mode": "contain"}] if use_editorial_media else [])
+        )
+    )
+    multi_imgs = media_items[:4] if (use_editorial_media and len(media_items) >= 2) else photo_primary
+
+    def _pick(act_media: str, payload_media: dict[str, Any], imgs: list[dict[str, Any]], act_fb: str, payload_fb: dict[str, Any]) -> tuple[str, dict[str, Any], list[dict[str, Any]]]:
+        if use_editorial_media and imgs:
+            return (act_media, payload_media, imgs)
+        return (act_fb, payload_fb, [])
+
+    a1, p1, m1 = _pick(
+        "FullBleedEditorial",
+        {"stamp_text": "EM FOCO", "highlight_mode": "stamp", "focal_y": 20},
+        photo_primary,
+        "KineticContrast",
+        {"false_premise": "Manchete explica tudo", "true_premise": _trim_words(topic, 6), "strike_style": "danger_strike"},
+    )
+    a2, p2, m2 = _pick(
+        "EvidenceSpotlight",
+        {"focus_region": "top", "highlight_phrase": _trim_words(concepts[0], 5)},
+        evidence_primary,
+        "StressFracture",
+        {"load_label": _trim_words(concepts[0], 4), "pillar_label": "Base operacional", "fracture_risk": "Pressão inicial", "accent_tone": "danger_rose"},
+    )
+    a4, p4, m4 = _pick(
+        "MultiImageGrid" if len(multi_imgs) >= 2 else "FullBleedEditorial",
+        {"entity_labels": [str(m.get("caption") or f"Item {i + 1}") for i, m in enumerate(multi_imgs)]}
+        if len(multi_imgs) >= 2
+        else {"stamp_text": "SETOR", "highlight_mode": "highlighter", "focal_y": 20},
+        multi_imgs,
+        "KineticContrast",
+        {"false_premise": "Impacto isolado", "true_premise": "Efeito em todo o setor", "strike_style": "highlighter"},
+    )
+    a5, p5, m5 = _pick(
+        "FullBleedEditorial",
+        {"stamp_text": "AJUSTE", "highlight_mode": "stamp", "focal_y": 20},
+        photo_secondary,
+        "StressFracture",
+        {"load_label": "Incerteza", "pillar_label": _trim_words(concepts[1] if len(concepts) > 1 else "Margem", 4), "fracture_risk": "Reajuste rápido", "accent_tone": "danger_rose"},
+    )
+    a6, p6, m6 = _pick(
+        "EvidenceSpotlight",
+        {"focus_region": "bottom", "highlight_phrase": _trim_words(concepts[1] if len(concepts) > 1 else concepts[0], 5)},
+        evidence_primary,
+        "DominoChain",
+        {"blocks": ["Pressão no caixa", "Revisão de risco", "Novo preço"], "impact_label": "Curto prazo"},
+    )
+    a8, p8, m8 = _pick(
+        "FullBleedEditorial",
+        {"stamp_text": "MÉTODO", "highlight_mode": "stamp", "focal_y": 20},
+        photo_primary,
+        "KineticContrast",
+        {"false_premise": "Reagir ao susto", "true_premise": "Separar sinal de ruído", "strike_style": "highlighter"},
     )
 
     scenes = [
         ReelsScene(
             index=1,
             tag="GANCHO",
-            headline=topic[:72],
+            headline=_trim_words(topic, 7),
             highlight_value=angle.get("title") or cat_label,
-            sub_label="O que está por trás da manchete",
-            visual_component="MediaShowcase" if lead_media else "KineticBeat",
-            prop_id=None,
-            media_images=lead_media,
+            sub_label="Além da manchete do dia",
+            act_type=a1,
+            act_payload=p1,
+            action_word="manchete",
+            sfx_cue="pop",
+            media_images=m1,
             transition="contrast_flip",
-            sfx="pop",
-            visual_data={
-                "theme": "lime" if direction_mode == "kinetic_punch" else "dark",
-                "lines": [cat_label.upper(), _trim_words(topic, 6).upper()],
-                "footnote": angle.get("hook") or "Leitura direta sem ruído",
-                "quote": angle.get("hook") or topic[:68],
-            },
             spoken_segments=[
                 SpokenSegment(
-                    display_text=topic,
-                    spoken_text=topic,
+                    display_text=f"Veja {_trim_words(topic, 4)} além da manchete.",
+                    spoken_text=f"Veja {_trim_words(topic, 4)} além da manchete.",
+                ),
+                SpokenSegment(
+                    display_text="Não é ruído. É preço.",
+                    spoken_text="Não é ruído. É preço.",
                 ),
             ],
         ),
         ReelsScene(
             index=2,
-            tag="A CURVA",
-            headline="O movimento nos números",
-            highlight_value=_trim_words(concepts[0], 5),
-            sub_label="Tendência de médio prazo",
-            visual_component="ProgressiveLineChart",
-            prop_id=None,
+            tag="EVIDÊNCIA",
+            headline="Onde surgiu a pressão inicial",
+            highlight_value=_trim_words(concepts[0], 4),
+            sub_label="Leitura direta da fonte",
+            act_type=a2,
+            act_payload=p2,
+            action_word="revela",
+            sfx_cue="pop",
+            media_images=m2,
             transition="camera_pan",
-            sfx="whoosh",
-            visual_data={
-                "title": f"RITMO • {cat_label.upper()}",
-                "unit": "%",
-                "points": [
-                    {"label": "T1", "value": 18},
-                    {"label": "T2", "value": 27},
-                    {"label": "T3", "value": 42},
-                    {"label": "T4", "value": 64},
-                ],
-                "threshold": {"value": 35, "label": "Média histórica"},
-                "end_label": "64%",
-            },
             spoken_segments=[
                 SpokenSegment(
-                    display_text=angle.get("hook") or "Muita gente olha só para a manchete,",
-                    spoken_text=angle.get("hook") or "Muita gente olha só para a manchete,",
-                ),
-                SpokenSegment(
-                    display_text="mas o impacto real aparece nos fundamentos e no bolso.",
-                    spoken_text="mas o impacto real aparece nos fundamentos e no bolso.",
+                    display_text="O registro oficial revela exatamente onde surgiu a pressão inicial.",
+                    spoken_text="O registro oficial revela exatamente onde surgiu a pressão inicial.",
                 ),
             ],
         ),
         ReelsScene(
             index=3,
-            tag="VETORES",
-            headline="Os pontos-chave para acompanhar",
-            highlight_value=f"{min(3, len(concepts))} pilares",
-            sub_label="Leitura sem ruído",
-            visual_component="SpotlightLadder",
-            prop_id=None,
-            transition="camera_pan",
-            sfx="tick",
-            visual_data={
-                "title": "CAMADAS DA ANÁLISE",
-                "axis_left": "IMPACTO ↑",
-                "axis_right": "HORIZONTE ↑",
-                "items": [
-                    {"title": f"0{i + 1}. {_trim_words(c, 5)}", "detail": "Fator acompanhado pelo mercado", "badge": f"Pilar {i + 1}"}
-                    for i, c in enumerate(concepts[:3])
-                ],
+            tag="MECANISMO",
+            headline="Como o efeito se propaga",
+            highlight_value=_trim_words(concepts[0], 4),
+            sub_label="Cadeia de causa e efeito",
+            act_type="DominoChain",
+            act_payload={
+                "blocks": [_trim_words(c, 4) for c in concepts[:3]],
+                "impact_label": "Reflexo no preço",
             },
+            action_word="gatilho",
+            sfx_cue="pop",
+            transition="camera_pan",
+            surface_theme="paper",
             spoken_segments=[
                 SpokenSegment(
-                    display_text=brief["proposal"].get("core_thesis", "Olhe para os fundamentos."),
-                    spoken_text=brief["proposal"].get("core_thesis", "Olhe para os fundamentos."),
+                    display_text="Um único gatilho move a cadeia.",
+                    spoken_text="Um único gatilho move a cadeia.",
+                ),
+                SpokenSegment(
+                    display_text="Muda o custo; muda a margem.",
+                    spoken_text="Muda o custo; muda a margem.",
                 ),
             ],
         ),
         ReelsScene(
             index=4,
-            tag="NA PRÁTICA",
-            headline="Curto prazo vs. longo prazo",
-            highlight_value="Horizonte",
-            sub_label="Decisão adulta vence pressa",
-            visual_component="TimelineCounter",
-            prop_id=None,
-            transition="dissolve",
-            sfx="whoosh",
-            visual_data={
-                "title": "HORIZONTE DE DECISÃO",
-                "start_value": 1,
-                "end_value": 12,
-                "prefix": "",
-                "suffix": " meses",
-                "milestones": [
-                    {"label": "Dia 1", "value": "Ruído"},
-                    {"label": "Mês 3", "value": "Ajuste"},
-                    {"label": "Mês 6", "value": "Tendência"},
-                    {"label": "Mês 12", "value": "Fundamento"},
-                ],
-            },
+            tag="ECOSSISTEMA",
+            headline="Quem sente o mesmo ciclo",
+            highlight_value=cat_label,
+            sub_label="Impacto coordenado",
+            act_type=a4,
+            act_payload=p4,
+            action_word="reagem",
+            sfx_cue="tick",
+            media_images=m4,
+            transition="camera_pan",
             spoken_segments=[
                 SpokenSegment(
-                    display_text="Antes de tomar qualquer decisão no susto,",
-                    spoken_text="Antes de tomar qualquer decisão no susto,",
-                ),
-                SpokenSegment(
-                    display_text="separe o barulho de um dia da tendência real.",
-                    spoken_text="separe o barulho de um dia da tendência real.",
+                    display_text="Líderes, empresas e parceiros reagem juntos ao mesmo ciclo econômico.",
+                    spoken_text="Líderes, empresas e parceiros reagem juntos ao mesmo ciclo econômico.",
                 ),
             ],
         ),
         ReelsScene(
             index=5,
-            tag="COMPARATIVO",
-            headline="O que realmente pesa na decisão",
-            highlight_value="Fundamentos",
-            sub_label="Sinal vs. ruído",
-            visual_component="AnimatedVersusDuel" if direction_mode == "motion_graphics" else "ComparisonScale",
-            prop_id=None,
-            transition="camera_pan",
-            sfx="tick",
-            visual_data={
-                "left_label": "Ruído de curto prazo",
-                "left_value": "25%",
-                "left_share": 25,
-                "right_label": "Fundamento & Caixa",
-                "right_value": "75%",
-                "right_share": 75,
-                "verdict": "Fundamentos definem o retorno no longo prazo",
-                "items": [
-                    {"label": "Fundamento & Caixa", "value": 85, "display_value": "Alto peso", "accent": True},
-                    {"label": "Ruído de curto prazo", "value": 25, "display_value": "Baixo peso", "accent": False},
-                ],
-            },
+            tag="AJUSTE",
+            headline="O mercado reprecifica na hora",
+            highlight_value="Expectativa",
+            sub_label="Sensibilidade imediata",
+            act_type=a5,
+            act_payload=p5,
+            action_word="incerteza",
+            sfx_cue="whoosh",
+            media_images=m5,
+            transition="push",
             spoken_segments=[
                 SpokenSegment(
-                    display_text="Quem analisa dados estruturais evita decisões precipitadas.",
-                    spoken_text="Quem analisa dados estruturais evita decisões precipitadas.",
+                    display_text="Quando a incerteza aperta, o mercado ajusta expectativas na hora.",
+                    spoken_text="Quando a incerteza aperta, o mercado ajusta expectativas na hora.",
                 ),
             ],
         ),
         ReelsScene(
             index=6,
-            tag="FECHAMENTO",
-            headline="Siga o @rendasimplesbrasil",
-            highlight_value="@rendasimplesbrasil",
-            sub_label="Salve para consultar depois",
-            visual_component="CharacterInsight",
-            prop_id=None,
-            transition="dissolve",
-            sfx="pop",
-            visual_data={
-                "badge": f"RENDA SIMPLES • {cat_label.upper()}",
-                "quote": "Entenda o mecanismo antes de decidir.",
-            },
+            tag="RECORTE",
+            headline="O ponto sensível da operação",
+            highlight_value=_trim_words(concepts[1] if len(concepts) > 1 else concepts[0], 4),
+            sub_label="Detalhe decisivo",
+            act_type=a6,
+            act_payload=p6,
+            action_word="recorte",
+            sfx_cue="pop",
+            media_images=m6,
+            transition="camera_pan",
             spoken_segments=[
                 SpokenSegment(
-                    display_text="Salve este vídeo para acompanhar os próximos passos com clareza.",
-                    spoken_text="Salve este vídeo para acompanhar os próximos passos com clareza.",
+                    display_text="Nesse recorte aparece o ponto mais sensível de toda operação.",
+                    spoken_text="Nesse recorte aparece o ponto mais sensível de toda operação.",
+                ),
+            ],
+        ),
+        ReelsScene(
+            index=7,
+            tag="PAINEL",
+            headline="Três sinais para monitorar",
+            highlight_value="Fundamentos",
+            sub_label="Critérios objetivos",
+            act_type="TerminalRiskPanel",
+            act_payload={
+                "panel_title": f"RADAR • {cat_label.upper()}",
+                "rows": [
+                    {"label": _trim_words(concepts[0], 4), "status": "ALTO", "severity": "danger_rose"},
+                    {"label": _trim_words(concepts[1] if len(concepts) > 1 else "Caixa", 4), "status": "EM FOCO", "severity": "lime"},
+                    {"label": _trim_words(concepts[2] if len(concepts) > 2 else "Horizonte", 4), "status": "MODERADO", "severity": "neutral"},
+                ],
+                "intensity_label": "VIGILÂNCIA",
+            },
+            action_word="sinais",
+            sfx_cue="tick",
+            transition="push",
+            spoken_segments=[
+                SpokenSegment(
+                    display_text="Monitore três sinais com calma.",
+                    spoken_text="Monitore três sinais com calma.",
+                ),
+                SpokenSegment(
+                    display_text="Caixa, margem e governança ditam tudo.",
+                    spoken_text="Caixa, margem e governança ditam tudo.",
+                ),
+            ],
+        ),
+        ReelsScene(
+            index=8,
+            tag="SÍNTESE",
+            headline="Método vence ==pressa==",
+            highlight_value="Horizonte",
+            sub_label="Separe sinal de ruído",
+            act_type=a8,
+            act_payload=p8,
+            action_word="separa",
+            sfx_cue="whoosh",
+            media_images=m8,
+            transition="dissolve",
+            spoken_segments=[
+                SpokenSegment(
+                    display_text="Analisar fundamentos separa o barulho diário da tendência estrutural real.",
+                    spoken_text="Analisar fundamentos separa o barulho diário da tendência estrutural real.",
+                ),
+            ],
+        ),
+        ReelsScene(
+            index=9,
+            tag="FECHAMENTO",
+            headline="Qual fator pesa na sua análise?",
+            highlight_value="@rendasimplesbrasil",
+            sub_label="Comente e siga o perfil",
+            act_type="ClosingCTA",
+            act_payload={
+                "engagement_question": "Qual fator pesa na sua análise?",
+                "cta_line": "Segue a Renda Simples sem ruído.",
+                "handle": "@rendasimplesbrasil",
+            },
+            action_word="fator",
+            sfx_cue="pop",
+            transition="dissolve",
+            camera_move="pull_out",
+            surface_theme="dark",
+            spoken_segments=[
+                SpokenSegment(
+                    display_text="Qual fator pesa na sua análise?",
+                    spoken_text="Qual fator pesa na sua análise?",
+                ),
+                SpokenSegment(
+                    display_text="Segue a Renda Simples sem ruído.",
+                    spoken_text="Segue a Renda Simples sem ruído.",
                 ),
             ],
         ),
@@ -1028,7 +1271,8 @@ def _mock_general_reels(
 
     return ReelsScript(
         topic=topic,
-        direction_mode=direction_mode,
+        reel_preset=reel_preset,
+        direction_mode=reel_preset,
         visual_style=visual_style,
         caption_mode=caption_mode,
         scenes=scenes,

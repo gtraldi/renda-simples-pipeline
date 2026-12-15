@@ -584,13 +584,18 @@ def auto_hydrate_reels_media(
     allow_network: bool = True,
 ) -> dict[str, Any]:
     """Autonomously hydrates Reels scenes with brief bank assets (including multi-image grouping) and strict web search."""
+    from src.script.schemas import infer_reel_preset_from_scenes, normalize_reel_preset
+
     scenes = payload.get("scenes") or []
     if not scenes:
         return payload
 
-    direction_mode = str(payload.get("direction_mode") or "explainer_editorial").strip().lower()
-    # Pure motion-graphics / kinetic-punch modes never fetch external web photos
-    if direction_mode in ("motion_graphics", "kinetic_punch"):
+    preset = normalize_reel_preset(
+        payload.get("reel_preset") or payload.get("direction_mode"),
+        fallback=infer_reel_preset_from_scenes(scenes),
+    )
+    # Motion explainer mode never fetches external web photos
+    if preset == "motion_explainer":
         return payload
 
     resolved_media_dir = media_dir or (Path(__file__).resolve().parents[2] / "data" / "media")
@@ -606,13 +611,15 @@ def auto_hydrate_reels_media(
     ]
 
     # Pass 1: Group 2..4 matching brief assets onto scenes that mention multiple entities in their narration/headline
-    for sc in scenes:
-        if not isinstance(sc, dict):
+    last_idx = len(scenes) - 1
+    for idx, sc in enumerate(scenes):
+        if not isinstance(sc, dict) or idx == last_idx or sc.get("act_type") == "ClosingCTA":
             continue
         existing_imgs = [m for m in (sc.get("media_images") or []) if isinstance(m, dict) and m.get("url")]
         if len(existing_imgs) >= 2:
-            if sc.get("visual_component") in ("MediaShowcase", "SplitMediaEditorial", "CharacterInsight"):
+            if sc.get("visual_component") in ("MediaShowcase", "SplitMediaEditorial", "FullBleedEditorial", "CharacterInsight"):
                 sc["visual_component"] = "MultiImageGrid"
+                sc["act_type"] = "MultiImageGrid"
             continue
         scene_text = " ".join(
             [
@@ -640,6 +647,7 @@ def auto_hydrate_reels_media(
         if len(existing_imgs) + len(matched_multi) >= 2 and sc.get("visual_component") in (
             "MediaShowcase",
             "SplitMediaEditorial",
+            "FullBleedEditorial",
             "MultiImageGrid",
             "HeroThesisBoard",
             "CharacterInsight",
@@ -651,12 +659,13 @@ def auto_hydrate_reels_media(
                 combined.append(_bank_asset_to_media_item(asset))
             sc["media_images"] = combined
             sc["visual_component"] = "MultiImageGrid"
+            sc["act_type"] = "MultiImageGrid"
 
     # Pass 2: Match single brief assets by media_query or distribute remaining brief-uploaded non-logo assets
     topic = str(brief.get("topic") or "")
     pending_web: list[tuple[dict[str, Any], str]] = []
     for idx, sc in enumerate(scenes):
-        if not isinstance(sc, dict) or sc.get("media_images"):
+        if not isinstance(sc, dict) or sc.get("media_images") or idx == last_idx or sc.get("act_type") == "ClosingCTA":
             continue
         query = str(sc.get("media_query") or "").strip()
         if not query and idx == 0:
@@ -697,10 +706,12 @@ def auto_hydrate_reels_media(
     for asset in leftover_brief_assets:
         target = next(
             (
-                sc for sc in scenes
+                sc for idx, sc in enumerate(scenes)
                 if isinstance(sc, dict)
+                and idx < last_idx
+                and sc.get("act_type") != "ClosingCTA"
                 and not sc.get("media_images")
-                and sc.get("visual_component") in ("MediaShowcase", "SplitMediaEditorial", "GuidedEvidenceTour")
+                and sc.get("visual_component") in ("MediaShowcase", "SplitMediaEditorial", "GuidedEvidenceTour", "FullBleedEditorial", "EvidenceSpotlight")
             ),
             None,
         )

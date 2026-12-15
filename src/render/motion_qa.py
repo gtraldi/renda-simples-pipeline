@@ -4,421 +4,101 @@ import copy
 import re
 from typing import Any
 
-
-WORDS_PER_SECOND = 2.30
-MIN_RECOMMENDED_SECONDS = 40.0
-MAX_RECOMMENDED_SECONDS = 150.0
-
-_CAMERA_ROTATION = ("push_in", "pan_right", "pull_out", "focus_tour", "pan_down", "zoom_through")
-_SPARSE_COMPONENTS = {"CharacterInsight", "CoinStack", "SplitMediaEditorial", "HeroThesisBoard", "MediaShowcase"}
-_STATIC_WITHOUT_MEDIA = {
-    "MediaShowcase",
-    "SplitMediaEditorial",
-    "GuidedEvidenceTour",
-    "CharacterInsight",
-    "CoinStack",
-    "HeroThesisBoard",
-}
-_MOTION_ROTATION = ("AnimatedNodeNetwork", "AnimatedVersusDuel", "MechanismFlow", "SpotlightLadder", "KineticBeat")
-_STOPWORDS = {
-    "a", "o", "as", "os", "de", "do", "da", "dos", "das", "em", "no", "na", "nos", "nas",
-    "para", "por", "com", "sem", "que", "uma", "um", "mas", "mais", "como", "isso", "esse",
-    "essa", "seu", "sua", "seus", "suas", "sao", "são", "nao", "não", "voce", "você", "sobre",
-}
-
-
-def _pick_trigger_word(text: str) -> str | None:
-    tokens = re.findall(r"[A-Za-zÀ-ÿ0-9%$.,+-]+", text or "")
-    for tok in tokens:
-        clean = tok.strip(".,;:!?()[]\"'").lower()
-        if len(clean) >= 4 and clean not in _STOPWORDS:
-            return tok.strip(".,;:!?()[]\"'")
-    return tokens[0].strip(".,;:!?()[]\"'") if tokens else None
-
-
-def _condense_beat_text(text: str, max_words: int = 11) -> str:
-    words = re.findall(r"\S+", (text or "").strip())
-    if len(words) <= max_words:
-        return " ".join(words)
-    return " ".join(words[:max_words]).rstrip(",;:") + "."
-
-
-def _build_fallback_beats(scene: dict[str, Any]) -> list[dict[str, Any]]:
-    segs = [s for s in (scene.get("spoken_segments") or []) if isinstance(s, dict) and s.get("display_text")]
-    beats: list[dict[str, Any]] = []
-    for idx, seg in enumerate(segs[:3]):
-        disp = str(seg.get("display_text", "")).strip()
-        if not disp:
-            continue
-        beats.append(
-            {
-                "text": _condense_beat_text(disp),
-                "trigger_word": _pick_trigger_word(disp),
-                "accent_value": scene.get("highlight_value") if idx == 0 else None,
-            }
-        )
-    if not beats and scene.get("sub_label"):
-        beats.append(
-            {
-                "text": str(scene["sub_label"]).strip(),
-                "trigger_word": _pick_trigger_word(str(scene["sub_label"])),
-                "accent_value": scene.get("highlight_value"),
-            }
-        )
-    return beats
-
-
-_SAFE_SVG_PATH_RE = re.compile(r"^[MmLlHhVvCcSsQqTtAaZz0-9.,\s+-]+$")
-
-
-def sanitize_svg_path_d(d: str | None) -> str | None:
-    """Allows strictly valid SVG path command geometry (zero scripts/styles/attributes)."""
-    if not d:
-        return None
-    cleaned = re.sub(r"\s+", " ", str(d).strip())[:600]
-    if len(cleaned) < 4 or not _SAFE_SVG_PATH_RE.match(cleaned):
-        return None
-    if not cleaned[0] in ("M", "m"):
-        return None
-    return cleaned
-
-
-def _build_default_generative_canvas(scene: dict[str, Any], beats: list[dict[str, Any]]) -> dict[str, Any]:
-    imgs = [m for m in (scene.get("media_images") or []) if isinstance(m, dict) and m.get("url")]
-    src_beats = beats or _build_fallback_beats(scene)
-    nodes: list[dict[str, Any]] = []
-    connectors: list[dict[str, Any]] = []
-    if imgs:
-        nodes.append(
-            {
-                "id": "n1",
-                "kind": "photo",
-                "x": 28.0,
-                "y": 46.0,
-                "w": 36.0,
-                "title": str(imgs[0].get("caption") or scene.get("tag") or "Evidência")[:28],
-                "media_index": 0,
-                "accent_role": "neutral",
-                "motion": "spring_pop",
-            }
-        )
-        nodes.append(
-            {
-                "id": "n2",
-                "kind": "metric",
-                "x": 72.0,
-                "y": 30.0,
-                "w": 38.0,
-                "title": str(scene.get("sub_label") or "Destaque")[:28],
-                "value": str(scene.get("highlight_value") or "Em foco")[:24],
-                "glyph": "trend_up",
-                "accent_role": "lime_focus",
-                "motion": "slide_right",
-            }
-        )
-        nodes.append(
-            {
-                "id": "n3",
-                "kind": "card",
-                "x": 72.0,
-                "y": 72.0,
-                "w": 38.0,
-                "title": _condense_beat_text(str((src_beats[0] if src_beats else {}).get("text") or scene.get("headline") or ""), 7),
-                "glyph": "target",
-                "accent_role": "neutral",
-                "motion": "slide_up",
-            }
-        )
-        connectors = [
-            {"from_id": "n1", "to_id": "n2", "curve": "bezier", "style": "pulse", "accent_role": "lime_focus"},
-            {"from_id": "n2", "to_id": "n3", "curve": "straight", "style": "dashed", "accent_role": "neutral"},
-        ]
-    else:
-        nodes.append(
-            {
-                "id": "n1",
-                "kind": "glyph",
-                "x": 25.0,
-                "y": 32.0,
-                "w": 30.0,
-                "title": str(scene.get("highlight_value") or scene.get("tag") or "Fator")[:24],
-                "glyph": "spark",
-                "accent_role": "lime_focus",
-                "motion": "draw_stroke",
-            }
-        )
-        for i, b in enumerate(src_beats[:2], start=2):
-            nodes.append(
-                {
-                    "id": f"n{i}",
-                    "kind": "card",
-                    "x": 72.0 if i == 2 else 50.0,
-                    "y": 32.0 if i == 2 else 74.0,
-                    "w": 42.0 if i == 2 else 66.0,
-                    "title": _condense_beat_text(str(b.get("text") or ""), 8),
-                    "badge": str(b.get("accent_value") or f"0{i - 1}"),
-                    "accent_role": "lime_focus" if i == 3 else "neutral",
-                    "motion": "slide_up",
-                    "trigger_word": b.get("trigger_word"),
-                }
-            )
-            connectors.append(
-                {
-                    "from_id": f"n{i - 1}",
-                    "to_id": f"n{i}",
-                    "curve": "bezier",
-                    "style": "pulse",
-                    "accent_role": "lime_focus",
-                    "trigger_word": b.get("trigger_word"),
-                }
-            )
-    return {
-        "metaphor": str(scene.get("sub_label") or "Diagrama editorial conectado")[:60],
-        "backdrop_shapes": [{"kind": "radar_rings", "accent_role": "neutral"}],
-        "nodes": nodes,
-        "connectors": connectors,
-    }
-
-
-_VALID_SCENE_LAYOUTS = (
-    "radial_gauge",
-    "balance_scale",
-    "concentric_ripple",
-    "vertical_pillars",
-    "funnel_flow",
-    "connected_canvas",
+from src.script.schemas import (
+    ACT_SPEC_BY_TYPE,
+    infer_reel_preset_from_scenes,
+    normalize_reel_preset,
+    pick_mid_action_word,
+    resolve_act_type_for_scene,
+    sanitize_action_word,
 )
 
 
-def _pick_alternate_scene_layout(canvas: dict[str, Any], prev_layout: str | None) -> str:
-    nodes = [n for n in (canvas.get("nodes") or []) if isinstance(n, dict)]
-    has_pct = any(
-        str(n.get("kind") or "") in ("gauge", "metric")
-        or "%" in str(n.get("value") or "")
-        or n.get("gauge_pct") is not None
-        for n in nodes
-    )
-    has_balance = any(str(n.get("kind") or "") == "balance" for n in nodes) or len(nodes) == 2
+WORDS_PER_SECOND = 2.30
+MIN_RECOMMENDED_SECONDS = 40.0
+TARGET_MAX_SECONDS = 65.0
+MAX_RECOMMENDED_SECONDS = 90.0
+TARGET_SCENE_MIN_SECONDS = 3.5
+TARGET_SCENE_MAX_SECONDS = 6.5
+CLOSING_CTA_MIN_SECONDS = 4.0
+CLOSING_CTA_MAX_SECONDS = 5.5
+TARGET_MIN_SCENES = 8
+TARGET_MAX_SCENES = 11
 
-    candidates: list[str] = []
-    if has_pct:
-        candidates.append("radial_gauge")
-    if has_balance:
-        candidates.append("balance_scale")
-    if len(nodes) >= 3:
-        candidates.append("concentric_ripple")
-    candidates.extend(["vertical_pillars", "funnel_flow", "radial_gauge", "balance_scale", "concentric_ripple", "connected_canvas"])
+_CAMERA_ROTATION = ("push_in", "pan_right", "pull_out", "focus_tour", "pan_down", "zoom_through")
+_CONCEPTUAL_ACT_ROTATION = ("KineticContrast", "DominoChain", "StressFracture", "TerminalRiskPanel")
+_MEDIA_REQUIRED_ACTS = frozenset({"FullBleedEditorial", "EvidenceSpotlight", "MultiImageGrid"})
+_DEFAULT_SFX_BY_ACT: dict[str, str] = {
+    "FullBleedEditorial": "whoosh",
+    "EvidenceSpotlight": "pop",
+    "MultiImageGrid": "tick",
+    "KineticContrast": "pop",
+    "DominoChain": "pop",
+    "StressFracture": "pop",
+    "BreakingDataChart": "tick",
+    "TerminalRiskPanel": "tick",
+    "ClosingCTA": "pop",
+}
 
-    for cand in candidates:
-        if cand != prev_layout:
-            return cand
-    return "radial_gauge"
+
+def _condense_text(text: str, max_words: int = 8) -> str:
+    words = re.findall(r"\S+", (text or "").strip())
+    if len(words) <= max_words:
+        return " ".join(words)
+    return " ".join(words[:max_words]).rstrip(",;:")
 
 
-def _extract_scene_last_word(scene: dict[str, Any]) -> str:
+def _scene_display_text(scene: dict[str, Any]) -> str:
+    return " ".join(
+        str(seg.get("display_text") or "")
+        for seg in (scene.get("spoken_segments") or [])
+        if isinstance(seg, dict)
+    ).strip()
+
+
+def _scene_word_count(scene: dict[str, Any]) -> int:
     segs = scene.get("spoken_segments") or []
-    txt = " ".join(
-        str(s.get("spoken_text") or s.get("display_text") or "")
+    return sum(
+        len(re.findall(r"\S+", str(s.get("spoken_text") or s.get("display_text") or "")))
         for s in segs
         if isinstance(s, dict)
     )
-    tokens = re.findall(r"[A-Za-zÀ-ÿ0-9%$.,+-]+", txt)
-    return tokens[-1].strip(".,;:!?()[]\"'").lower() if tokens else ""
 
 
-def sanitize_and_layout_motion_canvas(canvas: dict[str, Any], scene: dict[str, Any]) -> dict[str, Any]:
-    """Enforces 80/15/5 brand token rules, safe SVG geometry, and deterministic anti-collision spacing."""
-    out = copy.deepcopy(canvas) if isinstance(canvas, dict) else {}
-    raw_layout = str(out.get("scene_layout") or "connected_canvas").strip().lower()
-    scene_layout = raw_layout if raw_layout in _VALID_SCENE_LAYOUTS else "connected_canvas"
-    raw_nodes = [n for n in (out.get("nodes") or []) if isinstance(n, dict)][:6]
-    imgs_count = len([m for m in (scene.get("media_images") or []) if isinstance(m, dict) and m.get("url")])
-    last_word = _extract_scene_last_word(scene)
-
-    nodes: list[dict[str, Any]] = []
-    seen_ids: set[str] = set()
-    lime_count = 0
-    for idx, n in enumerate(raw_nodes, start=1):
-        nid = str(n.get("id") or f"n{idx}").strip() or f"n{idx}"
-        if nid in seen_ids:
-            nid = f"n{idx}"
-        seen_ids.add(nid)
-        w = max(22.0, min(82.0, float(n.get("w") or 38.0)))
-        if len(raw_nodes) >= 3 and scene_layout == "connected_canvas":
-            w = max(24.0, min(44.0, w))
-        half_w = w / 2.0
-        min_x = max(14.0, half_w + 2.0)
-        max_x = min(86.0, 100.0 - half_w - 2.0)
-        x = max(min_x, min(max_x, float(n.get("x") if n.get("x") is not None else 50.0)))
-        y = max(15.0, min(85.0, float(n.get("y") if n.get("y") is not None else 50.0)))
-
-        role = str(n.get("accent_role") or "neutral").strip().lower()
-        if role not in ("neutral", "lime_focus", "danger_rose", "paper_contrast"):
-            role = "neutral"
-        if role == "lime_focus":
-            lime_count += 1
-            if lime_count > 2:
-                role = "neutral"
-
-        kind = str(n.get("kind") or "card").strip().lower()
-        if kind == "photo" and imgs_count == 0:
-            kind = "card"
-        media_idx = n.get("media_index")
-        if kind == "photo":
-            try:
-                mi = int(media_idx or 0)
-            except (TypeError, ValueError):
-                mi = 0
-            media_idx = max(0, min(imgs_count - 1, mi))
-
-        tw = n.get("trigger_word")
-        if idx == 1:
-            # Frame-0 visual anchor: first node ALWAYS appears immediately (never blank canvas)
-            tw = None
-        elif isinstance(tw, str) and last_word:
-            tw_clean = tw.strip(".,;:!?()[]\"'").lower()
-            if tw_clean == last_word:
-                tw = None
-
-        node_clean = dict(n)
-        node_clean.update(
-            {
-                "id": nid,
-                "kind": kind,
-                "x": round(x, 1),
-                "y": round(y, 1),
-                "w": round(w, 1),
-                "accent_role": role,
-                "media_index": media_idx if kind == "photo" else None,
-                "svg_path": sanitize_svg_path_d(n.get("svg_path")),
-                "trigger_word": tw,
-            }
-        )
-        nodes.append(node_clean)
-
-    # Deterministic 4-pass bounding-box repulsion so two generative nodes NEVER collide
-    for _ in range(4):
-        for i in range(len(nodes)):
-            for j in range(i + 1, len(nodes)):
-                a, b = nodes[i], nodes[j]
-                req_dx = (a["w"] + b["w"]) * 0.54 + 6.0
-                req_dy = 34.0
-                dx = b["x"] - a["x"]
-                dy = b["y"] - a["y"]
-                if abs(dx) < req_dx and abs(dy) < req_dy:
-                    if abs(dy) <= abs(dx) and req_dy - abs(dy) <= req_dx - abs(dx):
-                        push_y = (req_dy - abs(dy)) * 0.55 + 1.0
-                        sign = 1.0 if dy >= 0 else -1.0
-                        a["y"] = max(15.0, min(85.0, a["y"] - sign * push_y))
-                        b["y"] = max(15.0, min(85.0, b["y"] + sign * push_y))
-                    else:
-                        push_x = (req_dx - abs(dx)) * 0.52 + 1.0
-                        sign = 1.0 if dx >= 0 else -1.0
-                        a_half, b_half = a["w"] / 2.0 + 2.0, b["w"] / 2.0 + 2.0
-                        a["x"] = max(max(14.0, a_half), min(min(86.0, 100.0 - a_half), a["x"] - sign * push_x))
-                        b["x"] = max(max(14.0, b_half), min(min(86.0, 100.0 - b_half), b["x"] + sign * push_x))
-
-    for n in nodes:
-        n["x"] = round(n["x"], 1)
-        n["y"] = round(n["y"], 1)
-
-    nodes_by_id = {n["id"]: n for n in nodes}
-    clean_conns = []
-    for c in (out.get("connectors") or [])[:6]:
-        if not isinstance(c, dict):
-            continue
-        fid, tid = str(c.get("from_id") or ""), str(c.get("to_id") or "")
-        if fid in nodes_by_id and tid in nodes_by_id and fid != tid:
-            cc = dict(c)
-            if cc.get("label"):
-                a, b = nodes_by_id[fid], nodes_by_id[tid]
-                gap_x = max(0.0, abs(b["x"] - a["x"]) - (a["w"] + b["w"]) * 0.5)
-                gap_y = max(0.0, abs(b["y"] - a["y"]) - 22.0)
-                clear_gap = (gap_x ** 2 + gap_y ** 2) ** 0.5
-                if clear_gap < 26.0:
-                    cc["label"] = None
-            clean_conns.append(cc)
-
-    clean_shapes = []
-    for sh in (out.get("backdrop_shapes") or [])[:3]:
-        if not isinstance(sh, dict):
-            continue
-        sc = dict(sh)
-        if sc.get("kind") == "custom_svg_path":
-            safe_d = sanitize_svg_path_d(sc.get("path_d"))
-            if not safe_d:
-                continue
-            sc["path_d"] = safe_d
-        clean_shapes.append(sc)
-
-    return {
-        "scene_layout": scene_layout,
-        "metaphor": str(out.get("metaphor") or "").strip()[:80] or None,
-        "backdrop_shapes": clean_shapes,
-        "nodes": nodes,
-        "connectors": clean_conns,
-    }
+def _extract_factual_numbers_blob(payload: dict[str, Any], brief: dict[str, Any] | None) -> str:
+    parts: list[str] = [str(payload.get("topic") or "")]
+    for sc in payload.get("scenes") or []:
+        if isinstance(sc, dict):
+            parts.append(str(sc.get("headline") or ""))
+            parts.append(_scene_display_text(sc))
+    if isinstance(brief, dict):
+        parts.append(str(brief.get("topic") or ""))
+        for key in ("bcb_snapshot", "math_snapshot", "news_context", "proposal"):
+            if brief.get(key) is not None:
+                parts.append(str(brief.get(key)))
+    return " ".join(parts).lower()
 
 
-def _split_kinetic_lines(headline: str) -> list[str]:
-    clean = re.sub(r"==|\*\*", "", (headline or "").strip())
-    words = clean.split()
-    if len(words) <= 4:
-        return [clean] if clean else ["Destaque"]
-    mid = max(2, len(words) // 2)
-    return [" ".join(words[:mid]), " ".join(words[mid:])]
+def _extract_pct_tokens(text: str) -> set[str]:
+    return {m.replace(",", ".").strip() for m in re.findall(r"\d+(?:[.,]\d+)?\s*%", text or "")}
 
 
-def _hydrate_vector_visual_data(comp: str, scene: dict[str, Any], beats: list[dict[str, Any]]) -> dict[str, Any]:
-    vd = dict(scene.get("visual_data") or {})
-    if comp == "KineticBeat":
-        if not vd.get("lines"):
-            vd["lines"] = _split_kinetic_lines(str(scene.get("headline") or ""))
-        if not vd.get("theme"):
-            vd["theme"] = "lime" if scene.get("surface_theme") == "lime" else "dark"
-    elif comp == "AnimatedNodeNetwork":
-        if not vd.get("center_label"):
-            vd["center_label"] = str(scene.get("highlight_value") or scene.get("sub_label") or scene.get("tag") or "NÚCLEO")[:26]
-        if not vd.get("nodes"):
-            src = beats or _build_fallback_beats(scene)
-            vd["nodes"] = [
-                {
-                    "title": _condense_beat_text(str(b.get("text") or ""), 4),
-                    "detail": _condense_beat_text(str(b.get("text") or ""), 9),
-                    "badge": str(b.get("accent_value") or f"0{i + 1}"),
-                }
-                for i, b in enumerate(src[:4])
-            ]
-    elif comp == "AnimatedVersusDuel":
-        if not (vd.get("left_label") and vd.get("right_label")):
-            vd.setdefault("left_label", str(vd.get("nominal_label") or "Fator Base"))
-            vd.setdefault("left_value", str(vd.get("nominal_value") or "Menor peso"))
-            vd.setdefault("left_share", 28)
-            vd.setdefault("right_label", str(vd.get("real_label") or "Fator Decisivo"))
-            vd.setdefault("right_value", str(vd.get("real_value") or scene.get("highlight_value") or "Alto impacto"))
-            vd.setdefault("right_share", 72)
-            vd.setdefault("verdict", str(scene.get("sub_label") or "O mercado precifica o que move resultado"))
-    elif comp == "MechanismFlow":
-        if not vd.get("nodes"):
-            src = beats or _build_fallback_beats(scene)
-            vd["nodes"] = [
-                {
-                    "title": f"Etapa 0{i + 1}",
-                    "detail": _condense_beat_text(str(b.get("text") or ""), 10),
-                    "badge": f"0{i + 1}",
-                }
-                for i, b in enumerate(src[:3])
-            ]
-    return vd
+def _has_invented_pct(text: str, factual_blob: str, factual_pcts: set[str]) -> bool:
+    for raw in re.findall(r"\d+(?:[.,]\d+)?\s*%", text or ""):
+        norm = raw.replace(",", ".").strip()
+        num_only = norm.rstrip("%").strip()
+        if norm not in factual_pcts and num_only not in factual_blob:
+            return True
+    return False
 
 
-def _enforce_exponential_curve_honesty(scene: dict[str, Any]) -> bool:
-    """Ensures illustrative ProgressiveLineChart curves labeled exponential actually accelerate upward."""
-    vd = scene.get("visual_data")
-    if not isinstance(vd, dict):
-        return False
-    pts = vd.get("points")
-    if not isinstance(pts, list) or len(pts) < 3:
+def _enforce_exponential_curve_honesty(scene: dict[str, Any], act_payload: dict[str, Any]) -> bool:
+    """Ensures illustrative BreakingDataChart curves labeled exponential actually accelerate upward."""
+    vd = scene.get("visual_data") if isinstance(scene.get("visual_data"), dict) else {}
+    pts = act_payload.get("points") if isinstance(act_payload.get("points"), list) else None
+    if not pts or len(pts) < 3:
+        pts = vd.get("points") if isinstance(vd.get("points"), list) else None
+    if not pts or len(pts) < 3:
         return False
     text_blob = " ".join(
         [
@@ -426,20 +106,18 @@ def _enforce_exponential_curve_honesty(scene: dict[str, Any]) -> bool:
             str(scene.get("sub_label") or ""),
             str(scene.get("highlight_value") or ""),
             str(vd.get("title") or ""),
-            str(vd.get("end_label") or ""),
-            " ".join(str(s.get("display_text") or "") for s in (scene.get("spoken_segments") or []) if isinstance(s, dict)),
+            _scene_display_text(scene),
         ]
     ).lower()
     if "exponencial" not in text_blob and "acelera" not in text_blob:
         return False
-    vals = []
+    vals: list[float] = []
     for p in pts:
         if not isinstance(p, dict) or not isinstance(p.get("value"), (int, float)):
             return False
         vals.append(float(p["value"]))
     deltas = [vals[i + 1] - vals[i] for i in range(len(vals) - 1)]
-    is_accelerating = all(d > 0 for d in deltas) and all(deltas[i + 1] > deltas[i] * 1.15 for i in range(len(deltas) - 1))
-    if is_accelerating:
+    if all(d > 0 for d in deltas) and all(deltas[i + 1] > deltas[i] * 1.15 for i in range(len(deltas) - 1)):
         return False
     start_v = max(10.0, vals[0])
     end_v = max(start_v * 3.0, vals[-1])
@@ -451,190 +129,416 @@ def _enforce_exponential_curve_honesty(scene: dict[str, Any]) -> bool:
     return True
 
 
-def _strip_invented_100pct_timeline(scene: dict[str, Any], beats: list[dict[str, Any]]) -> bool:
-    """Replaces arbitrary 0%->100% TimelineCounter when 100% is absent from speech."""
-    if scene.get("visual_component") != "TimelineCounter":
-        return False
-    vd = scene.get("visual_data") or {}
-    if not (vd.get("suffix") == "%" and float(vd.get("end_value") or 0) == 100.0):
-        return False
-    spoken = " ".join(
-        str(s.get("display_text") or "") for s in (scene.get("spoken_segments") or []) if isinstance(s, dict)
-    ).lower()
-    if "100%" in spoken or "cem por cento" in spoken:
-        return False
-    scene["visual_component"] = "MechanismFlow"
-    scene["visual_data"] = _hydrate_vector_visual_data("MechanismFlow", scene, beats)
-    return True
+def _build_default_act_payload(act_type: str, scene: dict[str, Any]) -> dict[str, Any]:
+    headline = str(scene.get("headline") or "").strip()
+    sub_label = str(scene.get("sub_label") or "").strip()
+    display = _scene_display_text(scene)
+    vd = scene.get("visual_data") if isinstance(scene.get("visual_data"), dict) else {}
+    imgs = [m for m in (scene.get("media_images") or []) if isinstance(m, dict) and m.get("url")]
+
+    if act_type == "FullBleedEditorial":
+        return {
+            "stamp_text": _condense_text(str(scene.get("highlight_value") or ""), 2) or None,
+            "highlight_mode": "stamp" if scene.get("highlight_value") else "highlighter",
+            "focal_y": int(imgs[0].get("focal_y") or 20) if imgs else 20,
+        }
+    if act_type == "EvidenceSpotlight":
+        clip = scene.get("news_clipping") if isinstance(scene.get("news_clipping"), dict) else {}
+        return {
+            "focus_region": "center",
+            "highlight_phrase": _condense_text(str(clip.get("highlight_phrase") or sub_label or headline), 7) or None,
+            "source_label": clip.get("outlet") or (imgs[0].get("caption") if imgs else None),
+        }
+    if act_type == "MultiImageGrid":
+        labels = [str(m.get("caption") or f"Item {i + 1}") for i, m in enumerate(imgs[:4])]
+        return {"entity_labels": labels}
+    if act_type == "KineticContrast":
+        lines = vd.get("lines") if isinstance(vd.get("lines"), list) else []
+        true_p = " ".join(str(x) for x in lines[:2]).strip() or _condense_text(headline, 7) or "Tese central"
+        return {
+            "false_premise": _condense_text(sub_label, 6) or None,
+            "true_premise": true_p,
+            "strike_style": "danger_strike" if sub_label else "highlighter",
+        }
+    if act_type == "DominoChain":
+        nodes = vd.get("nodes") if isinstance(vd.get("nodes"), list) else []
+        blocks = [_condense_text(str(n.get("title") or ""), 4) for n in nodes[:4] if isinstance(n, dict) and n.get("title")]
+        if not blocks:
+            blocks = [_condense_text(headline, 3) or "Gatilho", "Efeito no custo", _condense_text(sub_label or display, 3) or "Impacto real"]
+        return {
+            "blocks": blocks[:4],
+            "impact_label": _condense_text(str(scene.get("highlight_value") or sub_label), 4) or None,
+        }
+    if act_type == "StressFracture":
+        return {
+            "load_label": _condense_text(str(scene.get("highlight_value") or headline), 4) or "Pressão estrutural",
+            "pillar_label": _condense_text(sub_label or "Base do modelo", 4),
+            "fracture_risk": _condense_text(display, 6) or "Ponto de ruptura",
+            "accent_tone": "danger_rose",
+        }
+    if act_type == "BreakingDataChart":
+        pts = vd.get("points") if isinstance(vd.get("points"), list) else []
+        if not pts and isinstance(vd.get("items"), list):
+            pts = [
+                {"label": str(it.get("label") or ""), "value": float(it.get("value") or 0), "display_value": it.get("display_value"), "accent": bool(it.get("accent"))}
+                for it in vd["items"][:6]
+                if isinstance(it, dict)
+            ]
+        return {
+            "chart_kind": "versus" if vd.get("left_label") else ("bars" if vd.get("items") else "line"),
+            "unit": str(vd.get("unit") or "%"),
+            "points": pts[:8],
+            "secondary_points": (vd.get("secondary_points") or [])[:8] if isinstance(vd.get("secondary_points"), list) else [],
+            "inflection_label": _condense_text(str(vd.get("end_label") or scene.get("highlight_value") or ""), 4) or None,
+        }
+    if act_type == "TerminalRiskPanel":
+        items = vd.get("items") if isinstance(vd.get("items"), list) else []
+        rows = [
+            {
+                "label": _condense_text(str(it.get("title") or it.get("label") or ""), 5),
+                "status": _condense_text(str(it.get("badge") or it.get("value") or "ATIVO"), 3),
+                "severity": "lime" if i == 0 else "neutral",
+            }
+            for i, it in enumerate(items[:5])
+            if isinstance(it, dict)
+        ]
+        if not rows:
+            rows = [
+                {"label": _condense_text(headline, 4) or "Fator principal", "status": "ALTO", "severity": "danger_rose"},
+                {"label": _condense_text(sub_label or "Horizonte", 4), "status": "EM FOCO", "severity": "lime"},
+            ]
+        return {
+            "panel_title": _condense_text(str(vd.get("title") or scene.get("tag") or "PAINEL DE RISCO"), 5).upper(),
+            "rows": rows,
+            "intensity_label": _condense_text(str(scene.get("highlight_value") or "MONITORAR"), 3),
+        }
+    return {
+        "engagement_question": _condense_text(headline, 10) or "O que você acha desse movimento?",
+        "cta_line": "Segue a Renda Simples para acompanhar o mercado sem ruído.",
+        "handle": "@rendasimplesbrasil",
+    }
 
 
-def audit_and_autofix_reels_payload(payload: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+def _hydrate_act_and_legacy_visual_data(act_type: str, scene: dict[str, Any], raw_payload: Any) -> dict[str, Any]:
+    defaults = _build_default_act_payload(act_type, scene)
+    merged = dict(defaults)
+    if isinstance(raw_payload, dict):
+        for k, v in raw_payload.items():
+            if v is not None and v != [] and v != "":
+                merged[k] = v
+    spec_cls = ACT_SPEC_BY_TYPE[act_type]
+    validated = spec_cls.model_validate(merged).model_dump()
+
+    vd = dict(scene.get("visual_data") or {})
+    if act_type == "KineticContrast" and not vd.get("lines"):
+        vd["lines"] = [validated.get("true_premise") or str(scene.get("headline") or "Destaque")]
+        vd.setdefault("theme", "lime" if scene.get("surface_theme") == "lime" else "dark")
+    elif act_type == "DominoChain" and not vd.get("nodes"):
+        vd["nodes"] = [
+            {"title": f"0{i + 1}. {b}", "detail": validated.get("impact_label") or b, "badge": f"0{i + 1}"}
+            for i, b in enumerate((validated.get("blocks") or [])[:4])
+        ]
+    elif act_type == "BreakingDataChart":
+        if validated.get("points") and not vd.get("points"):
+            vd["points"] = validated["points"]
+        if validated.get("secondary_points") and not vd.get("secondary_points"):
+            vd["secondary_points"] = validated["secondary_points"]
+    elif act_type == "TerminalRiskPanel" and not vd.get("items") and not vd.get("rows"):
+        vd["title"] = validated.get("panel_title") or "PAINEL DE RISCO"
+        vd["items"] = [
+            {"title": r["label"], "detail": r["status"], "badge": r["status"]}
+            for r in (validated.get("rows") or [])
+        ]
+    elif act_type == "ClosingCTA":
+        vd.setdefault("badge", "RENDA SIMPLES")
+        vd.setdefault("quote", validated.get("cta_line"))
+    scene["visual_data"] = vd
+    return validated
+
+
+def _build_fallback_beats(scene: dict[str, Any]) -> list[dict[str, Any]]:
+    segs = [s for s in (scene.get("spoken_segments") or []) if isinstance(s, dict) and s.get("display_text")]
+    beats: list[dict[str, Any]] = []
+    for idx, seg in enumerate(segs[:2]):
+        disp = str(seg.get("display_text", "")).strip()
+        if disp:
+            beats.append(
+                {
+                    "text": _condense_text(disp, 10),
+                    "trigger_word": pick_mid_action_word(disp),
+                    "accent_value": scene.get("highlight_value") if idx == 0 else None,
+                }
+            )
+    return beats
+
+
+def _build_multi_sub_beats(scene: dict[str, Any]) -> list[dict[str, Any]]:
+    """Ensures >= 2 synchronized sub-beats on longer scenes (> 6.5s), splitting a single segment if needed."""
+    beats = _build_fallback_beats(scene)
+    if len(beats) >= 2:
+        return beats
+    disp = _scene_display_text(scene)
+    if not disp:
+        return beats
+    clauses = [c.strip() for c in re.split(r"[,;:—]+", disp) if len(c.strip().split()) >= 2]
+    if len(clauses) < 2:
+        words = disp.split()
+        if len(words) < 4:
+            return beats
+        mid = len(words) // 2
+        clauses = [" ".join(words[:mid]), " ".join(words[mid:])]
+    return [
+        {
+            "text": _condense_text(clause, 10),
+            "trigger_word": pick_mid_action_word(clause),
+            "accent_value": scene.get("highlight_value") if idx == 0 else None,
+        }
+        for idx, clause in enumerate(clauses[:2])
+    ]
+
+
+def audit_and_autofix_reels_payload(
+    payload: dict[str, Any],
+    brief: dict[str, Any] | None = None,
+) -> tuple[dict[str, Any], dict[str, Any]]:
     """
-    Deterministic Pre-Flight Anti-Slideshow QA Gate for Reels.
-    - Routes 2..4 attached images to MultiImageGrid so every photo appears.
-    - Eliminates static empty cards when a scene has no media, enforcing mode-specific choreography.
-    - Guarantees zero blank-space sparse scenes and enforces camera/component variety.
-    - Checks flexible editorial duration guardrails (40s to 150s / 2m30s).
+    Deterministic Pre-Flight QA Gate for Reels (Phase 2).
+    Enforces:
+      1. Zero consecutive `act_type` repetition.
+      2. `action_word` (never in last 2 words) / micro-beats on scenes > 3.5s.
+      3. Mandatory `ClosingCTA` on the last scene (and never on earlier scenes).
+      4. Numeric honesty (no invented percentages/values outside speech/brief).
+      5. `reel_preset` rules (`editorial_news` strictly preserves attached media).
     """
     fixed = copy.deepcopy(payload)
     scenes = fixed.get("scenes") or []
-    direction_mode = str(fixed.get("direction_mode") or "explainer_editorial").strip().lower()
-    warnings: list[str] = []
+    preset = normalize_reel_preset(
+        fixed.get("reel_preset") or fixed.get("direction_mode"),
+        fallback=infer_reel_preset_from_scenes(scenes),
+    )
+    fixed["reel_preset"] = preset
+    fixed["direction_mode"] = preset
 
+    factual_blob = _extract_factual_numbers_blob(fixed, brief)
+    factual_pcts = _extract_pct_tokens(factual_blob)
+    voice_pace = max(0.85, min(1.25, float(fixed.get("voice_pace") or 1.0)))
+
+    warnings: list[str] = []
     total_words = 0
     scenes_with_media = 0
     total_sub_beats = 0
     auto_fixes = 0
+    slow_scene_count = 0
+    max_scene_duration_s = 0.0
+    closing_cta_duration_s = 0.0
+    prev_act: str | None = None
     prev_cam_moves: list[str] = []
-    prev_comp: str | None = None
-    prev_scene_layout: str | None = None
+    last_idx = len(scenes) - 1
 
     for idx, scene in enumerate(scenes):
         if not isinstance(scene, dict):
             continue
         scene["prop_id"] = None
+        scene.pop("motion_canvas", None)
 
-        segs = scene.get("spoken_segments") or []
-        scene_words = sum(
-            len(re.findall(r"\S+", str(s.get("spoken_text") or s.get("display_text") or "")))
-            for s in segs
-            if isinstance(s, dict)
-        )
+        if idx == last_idx:
+            segs = scene.get("spoken_segments") or []
+            if len(segs) > 2:
+                scene["spoken_segments"] = [segs[0], segs[-1]]
+                auto_fixes += 1
+
+        scene_words = _scene_word_count(scene)
         total_words += scene_words
+        est_scene_s = scene_words / (WORDS_PER_SECOND * voice_pace) if scene_words else 0.0
+        max_scene_duration_s = max(max_scene_duration_s, round(est_scene_s, 1))
+        if idx == last_idx:
+            closing_cta_duration_s = round(est_scene_s, 1)
+            if est_scene_s > CLOSING_CTA_MAX_SECONDS or est_scene_s < CLOSING_CTA_MIN_SECONDS:
+                warnings.append(
+                    f"ClosingCTA fora da faixa ideal ({est_scene_s:.1f}s); mantenha entre {CLOSING_CTA_MIN_SECONDS:.1f}s e {CLOSING_CTA_MAX_SECONDS:.1f}s."
+                )
+        elif est_scene_s > TARGET_SCENE_MAX_SECONDS:
+            slow_scene_count += 1
+            warnings.append(
+                f"Cena {idx + 1} acima de {TARGET_SCENE_MAX_SECONDS:.1f}s ({est_scene_s:.1f}s); divida em 2 cenas de 3.5s–6.5s."
+            )
 
         imgs = [m for m in (scene.get("media_images") or []) if isinstance(m, dict) and m.get("url")]
-        if len(imgs) >= 2:
+        has_editorial_evidence = bool(scene.get("news_clipping") or scene.get("social_quote"))
+        if imgs or has_editorial_evidence:
             scenes_with_media += 1
-            if scene.get("visual_component") in ("MediaShowcase", "SplitMediaEditorial", "CharacterInsight", "HeroThesisBoard"):
-                scene["visual_component"] = "MultiImageGrid"
+
+        act_type = resolve_act_type_for_scene(scene)
+
+        # Rule 3: ClosingCTA strictly on last scene
+        if idx == last_idx:
+            if act_type != "ClosingCTA":
+                act_type = "ClosingCTA"
                 auto_fixes += 1
-        elif len(imgs) == 1:
-            scenes_with_media += 1
-            first_img = imgs[0]
-            ar = first_img.get("aspect_ratio")
-            mtype = str(first_img.get("media_type") or "").lower()
-            if scene.get("visual_component") == "MultiImageGrid":
-                if (
-                    mtype in ("screenshot", "chart", "logo")
-                    or first_img.get("fit_mode") == "contain"
-                    or (isinstance(ar, (int, float)) and ar < 1.15)
-                ):
-                    scene["visual_component"] = "GuidedEvidenceTour"
-                else:
-                    scene["visual_component"] = "SplitMediaEditorial"
-                auto_fixes += 1
-            elif (
-                isinstance(ar, (int, float))
-                and ar >= 1.15
-                and mtype not in ("screenshot", "chart", "logo")
-                and scene.get("visual_component") in ("MediaShowcase", "CharacterInsight", "CoinStack")
-            ):
-                scene["visual_component"] = "SplitMediaEditorial"
+        else:
+            if act_type == "ClosingCTA":
+                act_type = "KineticContrast"
                 auto_fixes += 1
 
-        comp = str(scene.get("visual_component") or "HeroThesisBoard")
+            # Rule 5: Media preservation in editorial_news & multi-image routing
+            if len(imgs) >= 2:
+                if act_type != "MultiImageGrid":
+                    act_type = "MultiImageGrid"
+                    auto_fixes += 1
+            elif len(imgs) == 1:
+                mtype = str(imgs[0].get("media_type") or "").lower()
+                is_evidence = mtype in ("screenshot", "chart", "logo") or imgs[0].get("fit_mode") == "contain"
+                if is_evidence:
+                    if act_type != "EvidenceSpotlight":
+                        act_type = "EvidenceSpotlight"
+                        auto_fixes += 1
+                elif act_type == "MultiImageGrid" or (
+                    preset == "editorial_news" and act_type not in ("FullBleedEditorial", "EvidenceSpotlight")
+                ) or act_type in (_MEDIA_REQUIRED_ACTS | {"DominoChain", "StressFracture", "TerminalRiskPanel"}) - {"EvidenceSpotlight"}:
+                    if act_type not in ("FullBleedEditorial", "EvidenceSpotlight"):
+                        act_type = "FullBleedEditorial"
+                        auto_fixes += 1
+            elif not has_editorial_evidence and act_type in _MEDIA_REQUIRED_ACTS:
+                # Zero empty media cards
+                act_type = _CONCEPTUAL_ACT_ROTATION[idx % len(_CONCEPTUAL_ACT_ROTATION)]
+                auto_fixes += 1
+
+            # Rule 4: Numeric honesty on BreakingDataChart / TerminalRiskPanel
+            raw_ap = scene.get("act_payload") if isinstance(scene.get("act_payload"), dict) else {}
+            if act_type == "BreakingDataChart":
+                vd = scene.get("visual_data") if isinstance(scene.get("visual_data"), dict) else {}
+                is_100_counter = vd.get("suffix") == "%" and float(vd.get("end_value") or 0) == 100.0
+                if is_100_counter and "100%" not in factual_blob and "cem por cento" not in factual_blob:
+                    act_type = "DominoChain"
+                    auto_fixes += 1
+                else:
+                    pts = raw_ap.get("points") or vd.get("points") or []
+                    if not pts and not vd.get("items") and not vd.get("left_label") and not vd.get("nominal_label"):
+                        act_type = "DominoChain"
+                        auto_fixes += 1
+                    elif str(raw_ap.get("unit") or vd.get("unit") or "") == "%":
+                        point_strs = [str(p.get("display_value") or p.get("value") or "") + "%" for p in pts if isinstance(p, dict)]
+                        if point_strs and any(_has_invented_pct(ps, factual_blob, factual_pcts) for ps in point_strs) and not brief:
+                            # Keep chart only when brief/speech supports the percentages; otherwise strip invented %
+                            for p in pts:
+                                if isinstance(p, dict) and _has_invented_pct(f"{p.get('value')}%", factual_blob, factual_pcts):
+                                    p["display_value"] = None
+                            raw_ap["unit"] = "pts"
+                            auto_fixes += 1
+
+            # Rule 1: Never repeat the same act_type consecutively
+            if prev_act is not None and act_type == prev_act:
+                if len(imgs) == 1:
+                    act_type = "EvidenceSpotlight" if prev_act == "FullBleedEditorial" else "FullBleedEditorial"
+                elif len(imgs) == 0:
+                    act_type = next(c for c in _CONCEPTUAL_ACT_ROTATION if c != prev_act)
+                auto_fixes += 1
+
+        prev_act = act_type
+        scene["act_type"] = act_type
+        scene["visual_component"] = act_type
+
+        act_payload = _hydrate_act_and_legacy_visual_data(act_type, scene, scene.get("act_payload"))
+
+        if act_type == "TerminalRiskPanel":
+            changed_rows = False
+            for row in act_payload.get("rows") or []:
+                if isinstance(row, dict) and _has_invented_pct(str(row.get("status") or ""), factual_blob, factual_pcts):
+                    row["status"] = "CRÍTICO" if row.get("severity") == "danger_rose" else "ALTO"
+                    changed_rows = True
+            if _has_invented_pct(str(act_payload.get("intensity_label") or ""), factual_blob, factual_pcts):
+                act_payload["intensity_label"] = "ALTO"
+                changed_rows = True
+            if changed_rows:
+                auto_fixes += 1
+
+        if act_type == "BreakingDataChart" and _enforce_exponential_curve_honesty(scene, act_payload):
+            if isinstance(scene.get("visual_data"), dict) and act_payload.get("points"):
+                scene["visual_data"]["points"] = act_payload["points"]
+            auto_fixes += 1
+
+        scene["act_payload"] = act_payload
+
+        # Rule 2: Micro-beats and action_word outside the last 2 words
+        display_text = _scene_display_text(scene)
+        need_action = est_scene_s > 3.5 or act_type not in ("FullBleedEditorial",)
+        cleaned_action = sanitize_action_word(
+            scene.get("action_word"),
+            display_text,
+            fallback_pick=need_action,
+        )
+        if cleaned_action != scene.get("action_word"):
+            auto_fixes += 1
+        scene["action_word"] = cleaned_action
+
         beats = [b for b in (scene.get("visual_beats") or []) if isinstance(b, dict) and b.get("text")]
-        if not beats and (comp in _SPARSE_COMPONENTS or len(segs) >= 2):
+        if idx != last_idx and est_scene_s > TARGET_SCENE_MAX_SECONDS and len(beats) < 2:
+            beats = _build_multi_sub_beats(scene)
+            if beats:
+                scene["visual_beats"] = beats
+                auto_fixes += 1
+        elif not beats and (est_scene_s > 3.5 or len(scene.get("spoken_segments") or []) >= 2):
             beats = _build_fallback_beats(scene)
             if beats:
                 scene["visual_beats"] = beats
                 auto_fixes += 1
         total_sub_beats += len(beats)
 
-        if comp == "ProgressiveLineChart" and _enforce_exponential_curve_honesty(scene):
-            auto_fixes += 1
-        if _strip_invented_100pct_timeline(scene, beats):
-            comp = str(scene.get("visual_component"))
-            auto_fixes += 1
-
-        # Sanitize & enforce anti-collision + 80/15/5 brand token rules on GenerativeMotion scenes
-        if comp == "GenerativeMotion":
-            raw_canvas = scene.get("motion_canvas")
-            if not isinstance(raw_canvas, dict) or not raw_canvas.get("nodes"):
-                raw_canvas = _build_default_generative_canvas(scene, beats)
-                auto_fixes += 1
-            cleaned_canvas = sanitize_and_layout_motion_canvas(raw_canvas, scene)
-            if prev_scene_layout is not None and cleaned_canvas.get("scene_layout") == prev_scene_layout:
-                cleaned_canvas["scene_layout"] = _pick_alternate_scene_layout(cleaned_canvas, prev_scene_layout)
-                auto_fixes += 1
-            scene["motion_canvas"] = cleaned_canvas
-            prev_scene_layout = cleaned_canvas.get("scene_layout")
-        elif isinstance(scene.get("motion_canvas"), dict) and scene["motion_canvas"].get("nodes"):
-            scene["motion_canvas"] = sanitize_and_layout_motion_canvas(scene["motion_canvas"], scene)
-
-        # Upgrade static / image-less scenes into real motion choreography based on direction_mode
-        if not imgs:
-            if direction_mode == "kinetic_punch" and comp in (_STATIC_WITHOUT_MEDIA | {"RateMagnifier"}):
-                new_comp = "AnimatedVersusDuel" if comp == "RateMagnifier" else "KineticBeat"
-                if new_comp == prev_comp:
-                    new_comp = "AnimatedVersusDuel" if new_comp == "KineticBeat" else "KineticBeat"
-                scene["visual_component"] = new_comp
-                if new_comp == "KineticBeat" and scene.get("surface_theme") in (None, "", "auto"):
-                    scene["surface_theme"] = "lime" if idx % 2 == 1 else "dark"
-                scene["visual_data"] = _hydrate_vector_visual_data(new_comp, scene, beats)
-                comp = new_comp
-                auto_fixes += 1
-            elif comp == "RateMagnifier" and direction_mode == "motion_graphics":
-                scene["visual_component"] = "AnimatedVersusDuel"
-                scene["visual_data"] = _hydrate_vector_visual_data("AnimatedVersusDuel", scene, beats)
-                comp = "AnimatedVersusDuel"
-                auto_fixes += 1
-            elif comp in _STATIC_WITHOUT_MEDIA:
-                # Pick a lively vector visual instead of a dead empty box
-                if idx == 0 or idx == len(scenes) - 1:
-                    cand = "KineticBeat"
-                else:
-                    cand = _MOTION_ROTATION[idx % len(_MOTION_ROTATION)]
-                if cand == prev_comp:
-                    cand = _MOTION_ROTATION[(idx + 1) % len(_MOTION_ROTATION)]
-                scene["visual_component"] = cand
-                scene["visual_data"] = _hydrate_vector_visual_data(cand, scene, beats)
-                comp = cand
-                auto_fixes += 1
-
-        prev_comp = comp
+        cue = scene.get("sfx_cue") or scene.get("sfx") or _DEFAULT_SFX_BY_ACT.get(act_type, "whoosh")
+        if cue not in ("whoosh", "pop", "tick", "none"):
+            cue = _DEFAULT_SFX_BY_ACT.get(act_type, "whoosh")
+        scene["sfx_cue"] = cue
+        scene["sfx"] = cue
 
         cam = str(scene.get("camera_move") or "push_in").strip()
         if cam not in _CAMERA_ROTATION:
             cam = _CAMERA_ROTATION[idx % len(_CAMERA_ROTATION)]
         if len(prev_cam_moves) >= 2 and prev_cam_moves[-1] == cam and prev_cam_moves[-2] == cam:
-            next_idx = (idx + 1) % len(_CAMERA_ROTATION)
-            alt = _CAMERA_ROTATION[next_idx]
-            if alt == cam:
-                alt = _CAMERA_ROTATION[(next_idx + 1) % len(_CAMERA_ROTATION)]
-            cam = alt
+            alt = _CAMERA_ROTATION[(idx + 1) % len(_CAMERA_ROTATION)]
+            cam = _CAMERA_ROTATION[(idx + 2) % len(_CAMERA_ROTATION)] if alt == cam else alt
             auto_fixes += 1
         scene["camera_move"] = cam
         prev_cam_moves.append(cam)
 
-    estimated_duration_s = round(total_words / WORDS_PER_SECOND, 1) if total_words else 0.0
+    estimated_duration_s = round(total_words / (WORDS_PER_SECOND * voice_pace), 1) if total_words else 0.0
     if estimated_duration_s < MIN_RECOMMENDED_SECONDS:
         duration_status = "too_short"
         warnings.append(
-            f"Duração estimada curta ({estimated_duration_s:.0f}s). Recomendado entre 40s e 2m30s para desenvolver o tema com profundidade."
+            f"Duração estimada curta ({estimated_duration_s:.0f}s). Padrão alvo entre 40s e 65s (máx. 90s)."
         )
     elif estimated_duration_s > MAX_RECOMMENDED_SECONDS:
         duration_status = "too_long"
         warnings.append(
-            f"Duração estimada longa ({estimated_duration_s:.0f}s). Acima de 2m30s pode perder retenção em Reels."
+            f"Duração estimada longa ({estimated_duration_s:.0f}s). Acima de 90s reduz retenção em Reels."
         )
     else:
         duration_status = "ok"
 
     n_scenes = max(1, len(scenes))
+    if MIN_RECOMMENDED_SECONDS <= estimated_duration_s <= TARGET_MAX_SECONDS and len(scenes) < TARGET_MIN_SCENES:
+        warnings.append(
+            f"Poucas cenas ({len(scenes)}) para {estimated_duration_s:.0f}s; use {TARGET_MIN_SCENES} a {TARGET_MAX_SCENES} cenas curtas (3.5s–6.5s)."
+        )
     media_coverage_pct = round((scenes_with_media / n_scenes) * 100)
-    if media_coverage_pct < 25 and direction_mode not in ("kinetic_punch", "motion_graphics"):
-        warnings.append("Poucas cenas com mídia real; clique em 'Buscar imagem web' nas cenas-chave para enriquecer o visual.")
+    if media_coverage_pct < 25 and preset == "editorial_news":
+        warnings.append("Poucas cenas com mídia real no preset editorial_news; anexe fotos/prints para fortalecer o gancho.")
+
+    has_closing_cta = bool(scenes and isinstance(scenes[-1], dict) and scenes[-1].get("act_type") == "ClosingCTA")
 
     report = {
+        "reel_preset": preset,
         "estimated_duration_s": estimated_duration_s,
+        "max_scene_duration_s": max_scene_duration_s,
+        "closing_cta_duration_s": closing_cta_duration_s,
+        "slow_scene_count": slow_scene_count,
         "word_count": total_words,
         "scene_count": len(scenes),
         "duration_status": duration_status,
         "media_coverage_pct": media_coverage_pct,
         "sub_beats_total": total_sub_beats,
+        "has_closing_cta": has_closing_cta,
         "auto_fixes": auto_fixes,
         "warnings": warnings,
-        "passed": duration_status == "ok",
+        "passed": duration_status == "ok" and has_closing_cta,
     }
     return fixed, report

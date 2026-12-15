@@ -87,34 +87,19 @@
 
 ## [reels]
 
-### Direção Fluido Motion & Identidade Editorial Unificada (1080x1920, 60fps)
+### Direção Editorial & Motion Tipado (1080x1920, 60fps)
 - **Identidade 1:1 com Carrossel & Post Radar (5 Estilos Estruturais Oficiais):**
-  - `editorial_grifado`: manchete com tarjas brancas e marca-texto animado `==destaque lima==`.
-  - `editorial_fullbleed`: palco cinematográfico limpo sem caixas pesadas no título.
-  - `editorial_split`: palco dividido em 2 zonas (teatro visual escuro no topo + divisor `─── [r.] ───` + gaveta em Papel Editorial `#F6F5F1`).
-  - `editorial_split_dark`: palco dividido em 2 zonas Carbono (`#0E1726` / mídia no topo + divisor lima + base `#070D17`).
-  - `social_thread`: layout animado de fio/thread social com cabeçalho `@rendasimplesbrasil`.
-- **4 Modos de Direção Realmente Distintos (`direction_mode`):**
-  1. `explainer_editorial`: **Documentário Misto (Fotos Vivas + Motion SVG)** — combina fotos/prints reais (`MultiImageGrid` quando 2–4 retratos/ativos se conectam à cena, `GuidedEvidenceTour` com zoom guiado em prints/gráficos, `SplitMediaEditorial` para foto única) com cenas puramente gráficas animadas (`AnimatedNodeNetwork`, `AnimatedVersusDuel`, `MechanismFlow`, `ProgressiveLineChart`) nos capítulos conceituais.
-  2. `motion_graphics`: **Motion Editorial 100% Animado (Zero Dependência de Fotos)** — `media_query: null` em todas as cenas; alterna continuamente `KineticBeat`, `TimelineCounter`, `AnimatedNodeNetwork`, `AnimatedVersusDuel`, `ProgressiveLineChart`, `MechanismFlow`, `SpotlightLadder`, `ComparisonScale` e `ReceiptRollout`. Proibido usar caixas genéricas vazias (`MediaShowcase` sem imagem).
-  3. `kinetic_punch`: **Punch Cinético Tipográfico** — batidas curtas e diretas (1–2 segmentos/cena), ≥50% `KineticBeat` + `TimelineCounter` + `AnimatedVersusDuel`, alternando `surface_theme` entre `"dark"`, `"lime"` e `"paper"` com transições `"contrast_flip"` e `"camera_pan"`.
-  4. `radar_news`: **Radar / Notícia** — foto/print real + `GuidedEvidenceTour` + legenda grifada `highlighted_strip`.
-- **Linguagem Magnética & Conversacional (Atrativa Sem Perder Rigor):**
-  - **Proibido texto burocrático ou acadêmico** (*"enquanto fatos são apurados"*, *"precificam cada grama de incerteza executiva"*, *"acompanhe com método e racionalidade"*).
-  - **Abra com tensão ou curiosidade real** nos primeiros 3 segundos (ex.: *"Mais de 170 mil pessoas assinaram uma carta exigindo a volta de um único executivo — e até o Elon Musk entrou nessa..."*).
-  - **Frases faladas curtas e ritmadas (10–18 palavras por segmento)** feitas para soar naturais em voz alta, usando analogias concretas do dia a dia para traduzir termos técnicos (*risco de pessoa-chave*, *prêmio de risco*, *valuation*, *juro real*) **sem perder nenhum número, nome ou fato verificado**.
-- **Duração & Variedade Visual (8 a 13 cenas ágeis, ~48s a 95s):**
-  - Nunca faça Reels abaixo de **40 segundos** nem acima de **2m30s (150s)**.
-  - **Proibido repetir o mesmo `visual_component` em duas cenas consecutivas.**
-  - **Sub-beats Word-Locked (`visual_beats`):** preencha 2 a 3 pontos curtos (`{text, trigger_word, accent_value}`) nas cenas com mídia ou teses, usando uma palavra exata do `display_text`.
-  - **Regra Estrita para `media_query` (Zero Fotos Genéricas):**
-    - Em `motion_graphics` e `kinetic_punch`: deixe `media_query: null`.
-    - Em `explainer_editorial` e `radar_news`: **proibido buscar conceitos abstratos** (`"risco"`, `"governança"`, `"mercado"`, `"investimento"`, `"valuation"`, `"change in CEO"`, `"stock price"`). Preencha `media_query` APENAS com **entidades visuais concretas** (nome completo de pessoa, nome oficial de empresa + `"headquarters"`/`"keynote"`/`"microchip"`, ou instituição oficial como `"Banco Central do Brasil"` / `"New York Stock Exchange"`); nas cenas conceituais deixe `media_query: null` e use `AnimatedNodeNetwork`, `AnimatedVersusDuel`, `MechanismFlow` ou `ProgressiveLineChart`.
-  - **Movimento Contínuo (`camera_move`):** varie entre `push_in`, `pan_right`, `pull_out`, `focus_tour`, `pan_down` e `zoom_through`.
-- **Dual-Track em `spoken_segments` (Voz Multilíngue Nativa):**
-  - `display_text`: texto limpo exibido na legenda cinética (ex.: `"O CDB a 100% do CDI rende R$ 11.126"`).
-  - `spoken_text`: texto natural para fala em português — **nunca use `...`**, preserve a grafia natural de nomes e termos em inglês (`Jensen Huang`, `Nvidia`, `Wall Street`, `Federal Reserve`, `valuation`) para pronúncia multilíngue nativa.
-- **Zero elementos 3D:** mantenha **`prop_id: null` em todas as cenas**.
-- **Trilha Ambiente (`bgm_track`):** `editorial_pulse`, `calm_ambient` ou `none`.
-- **Ritmo da Fala (`voice_pace`):** padrão `1.10` (áudio dinâmico ~160 palavras/min).
-- **Legenda (`caption_mode`):** `progressive_clean` (palavras futuras suaves, ditas em destaque, ativa `#B6F23C`) ou `highlighted_strip` (marca-texto `#B6F23C` na palavra ativa).
+  - `editorial_grifado`, `editorial_fullbleed`, `editorial_split`, `editorial_split_dark`, `social_thread`.
+- **2 Presets Oficiais (`reel_preset`):**
+  1. `editorial_news`: protagonismo de mídia real sangrada (`FullBleedEditorial`, `EvidenceSpotlight`, `MultiImageGrid`, 60%–75% das cenas) + no máximo 1–2 atos gráficos/causais no meio do vídeo. Nunca sobrescrever mídia anexada com diagrama de caixas.
+  2. `motion_explainer`: protagonismo de metáforas vetoriais e dados (`KineticContrast`, `DominoChain`, `StressFracture`, `BreakingDataChart`, `TerminalRiskPanel`), 70%–100% das cenas, zero cards vazios.
+- **Cadência para TTS dinâmico (Google AI Studio):**
+  - Média de **6 a 12 palavras por frase** com contraste retórico curto (ex.: *"Não foi um produto. Foi uma pessoa."*). Proibido texto longo estilo artigo lido.
+  - Duração alvo de **40s a 65s** (máx. 90s se o brief exigir).
+  - Micro-beats `<= 3.5s`: toda cena com mais de 3.5s declara `action_word` (palavra real da fala, nunca nas 2 últimas palavras) e `sfx_cue` (`whoosh`, `pop`, `tick`, `none`).
+  - Última cena obrigatória: `ClosingCTA` em 2 batidas faladas (pergunta curta de engajamento + CTA para seguir `@rendasimplesbrasil`).
+- **Dual-Track em `spoken_segments`:** `display_text` limpo na legenda e `spoken_text` natural para fala (sem `...`, preservando termos em inglês na grafia natural).
+- **Zero elementos 3D:** mantenha `prop_id: null` em todas as cenas.
+- **Trilha (`bgm_track`):** `editorial_pulse`, `calm_ambient` ou `none`.
+- **Ritmo da fala (`voice_pace`):** padrão `1.00` (ajustável entre `0.85` e `1.25`).
+- **Legenda (`caption_mode`):** `progressive_clean` ou `highlighted_strip`.

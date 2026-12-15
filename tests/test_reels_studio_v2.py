@@ -64,18 +64,93 @@ def _sample_brief() -> dict[str, Any]:
 
 
 def test_reels_script_supports_new_svg_components_and_legacy_payloads() -> None:
-    # Legacy payload without direction_mode / caption_mode still validates cleanly under adaptive_director
-    legacy = ReelsScript.model_validate(DEFAULT_REELS_REFERENCES[0]["payload"])
-    assert legacy.direction_mode == "adaptive_director"
-    assert legacy.caption_mode == "progressive_clean"
+    import sqlite3
+    import json
+    from src.render.motion_qa import audit_and_autofix_reels_payload
+    from src.render.remotion_runner import build_reels_remotion_props
 
-    # New mock reels exercises all 4 progressive SVG components + new transitions
+    # Legacy payload with direction_mode aliases & ClosingCTA validates cleanly
+    legacy = ReelsScript.model_validate(DEFAULT_REELS_REFERENCES[0]["payload"])
+    assert legacy.reel_preset == "editorial_news"
+    assert legacy.direction_mode == "editorial_news"
+    assert legacy.caption_mode == "progressive_clean"
+    assert legacy.scenes[-1].act_type == "ClosingCTA"
+
+    # Legacy alias normalization
     script = _mock_reels(_sample_brief(), visual_style="editorial_fullbleed", direction_mode="kinetic_punch")
-    assert script.direction_mode == "kinetic_punch"
+    assert script.reel_preset == "motion_explainer"
+    assert script.direction_mode == "motion_explainer"
     assert script.visual_style == "editorial_fullbleed"
-    comps = {sc.visual_component for sc in script.scenes}
-    assert {"KineticBeat", "ProgressiveLineChart", "SpotlightLadder", "TimelineCounter"}.issubset(comps)
+    acts = {sc.act_type for sc in script.scenes}
+    assert {"KineticContrast", "BreakingDataChart", "DominoChain", "StressFracture", "TerminalRiskPanel", "ClosingCTA"}.issubset(acts)
+    assert script.scenes[-1].act_type == "ClosingCTA"
     assert all(sc.prop_id is None for sc in script.scenes)
+
+    # Editorial news preset preserves attached media (60%-75%) with FullBleedEditorial, EvidenceSpotlight, MultiImageGrid
+    editorial_brief = {
+        **_sample_brief(),
+        "available_media_assets": [
+            {"url": "/media/foto_b3.jpg", "label": "B3 Pregão", "media_type": "photo"},
+            {"url": "/media/print_bcb.png", "label": "Comunicado BCB", "media_type": "screenshot"},
+            {"url": "/media/retrato_analista.jpg", "label": "Analista Mercado", "media_type": "portrait"},
+        ],
+    }
+    ed_script = _mock_reels(editorial_brief, direction_mode="explainer_editorial")
+    ed_fixed, ed_qa = audit_and_autofix_reels_payload(ed_script.model_dump(), brief=editorial_brief)
+    assert ed_script.reel_preset == "editorial_news"
+    assert 8 <= len(ed_script.scenes) <= 11
+    assert {"FullBleedEditorial", "EvidenceSpotlight", "MultiImageGrid"}.issubset({sc.act_type for sc in ed_script.scenes})
+    assert 60 <= ed_qa["media_coverage_pct"] <= 75
+    assert 3.5 <= ed_qa["max_scene_duration_s"] <= 6.5
+    assert 4.0 <= ed_qa["closing_cta_duration_s"] <= 5.5
+    assert ed_qa["slow_scene_count"] == 0
+    assert len(ed_fixed["scenes"][0]["media_images"]) == 1
+
+    # TerminalRiskPanel strips invented % not present in brief/speech
+    fixed_panel, _ = audit_and_autofix_reels_payload(
+        {
+            "reel_preset": "motion_explainer",
+            "scenes": [
+                {
+                    "index": 1,
+                    "tag": "01",
+                    "headline": "Risco operacional",
+                    "act_type": "TerminalRiskPanel",
+                    "act_payload": {
+                        "panel_title": "RISCO",
+                        "rows": [{"label": "Concentração", "status": "85%", "severity": "danger_rose"}],
+                        "intensity_label": "95%",
+                    },
+                    "spoken_segments": [{"display_text": "A concentração aumenta a sensibilidade.", "spoken_text": "A concentração aumenta a sensibilidade."}],
+                },
+                {
+                    "index": 2,
+                    "tag": "02",
+                    "headline": "O que você acha?",
+                    "act_type": "ClosingCTA",
+                    "spoken_segments": [{"display_text": "Segue a Renda Simples.", "spoken_text": "Segue a Renda Simples."}],
+                },
+            ],
+        }
+    )
+    assert "%" not in fixed_panel["scenes"][0]["act_payload"]["rows"][0]["status"]
+    assert "%" not in fixed_panel["scenes"][0]["act_payload"]["intensity_label"]
+
+    # Remotion props builder serializes clean typed contract
+    props = build_reels_remotion_props(ed_script.model_dump(), {"fps": 60}, "runtime/audio.mp3")
+    assert props["reelPreset"] == "editorial_news"
+    assert props["directionMode"] == "editorial_news"
+    assert props["scenes"][-1]["act_type"] == "ClosingCTA"
+
+    # Existing SQLite reels deliverables (if local DB exists) must still validate without crashing
+    db_file = Path(__file__).resolve().parents[1] / "data" / "pipeline.db"
+    if db_file.exists():
+        conn = sqlite3.connect(db_file)
+        rows = conn.execute("SELECT payload_json FROM deliverables WHERE format='reels'").fetchall()
+        conn.close()
+        for (pj,) in rows:
+            parsed_db = ReelsScript.model_validate(json.loads(pj))
+            assert parsed_db.reel_preset in ("editorial_news", "motion_explainer")
 
 
 def test_phonetic_normalizer_multilingual_overrides_without_spaced_acronyms() -> None:
@@ -177,9 +252,11 @@ def test_reels_voice_and_deliverable_api_endpoints(tmp_path: Path, monkeypatch: 
     )
     assert r_deliv.status_code == 200
     payload = r_deliv.json()["deliverable"]["payload"]
-    assert payload["direction_mode"] == "explainer_editorial"
+    assert payload["reel_preset"] == "editorial_news"
+    assert payload["direction_mode"] == "editorial_news"
     assert payload["visual_style"] == "editorial_grifado"
-    assert len(payload["scenes"]) == 6
+    assert payload["scenes"][-1]["act_type"] == "ClosingCTA"
+    assert 8 <= len(payload["scenes"]) <= 11
 
 
 def test_reels_visual_guide_and_step2_examples_wired() -> None:

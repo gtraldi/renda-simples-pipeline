@@ -1,26 +1,48 @@
-# Diretrizes do Diretor Inteligente Adaptativo de Reels (`@rendasimplesbrasil`)
+# Diretrizes do Diretor de Reels (`@rendasimplesbrasil`)
 
 > Guia 100% agnóstico de tema (renda fixa, macroeconomia, bolsa, impostos, câmbio, empresas brasileiras e globais, decisões financeiras).
 
-## 1. Filosofia Central: Vídeo Contínuo Guiado pelo Áudio (Nunca Slide Animado)
-- O Reels é uma narrativa audiovisual contínua de 45s a 1m50s (nunca abaixo de 40s nem acima de 2m30s), composta por **Atos Visuais de Tela Cheia (Full-Canvas Acts)** sincronizados ao milissegundo com a narração.
-- **PROIBIDO** repetir o mesmo molde visual (caixa escura central `#0E1726` + 2 pílulas embaixo) em cenas consecutivas. Alterne a ocupação espacial a cada 3–6 segundos (*pattern interrupts*).
+## 1. Os 2 Presets Oficiais (`reel_preset`)
+1. **`editorial_news` (Protagonismo de Mídia Sangrada e Evidência):**
+   - Ideal para notícias quentes, bastidores corporativos, fatos de mercado e formato Radar em vídeo.
+   - 60% a 75% das cenas usam mídia real combinando `FullBleedEditorial` (foto sangrada), `EvidenceSpotlight` (pan & zoom em print/evidência) e `MultiImageGrid` (2–4 entidades).
+   - No máximo 1 a 2 atos gráficos/causais no meio do vídeo para ilustrar mecanismo ou impacto.
+   - **Trava dura:** NUNCA sobrescrever foto única, print ou evidência anexada com diagrama de caixas.
+2. **`motion_explainer` (Protagonismo de Metáforas Visuais e Dados):**
+   - Ideal para conceitos financeiros, teses, risco estrutural, indicadores, comparativos e educação de mercado.
+   - 70% a 100% das cenas usam atos vetoriais/tipográficos de tela cheia com ação sincronizada à fala (`action_word`).
+   - **Trava dura:** PROIBIDO gerar "card de título vazio" como preenchimento. Toda cena conceitual usa um ato semântico tipado com mudança de estado.
 
-## 2. Lei de Carga Cognitiva (Mayer)
-- A legenda cinética sincronizada no rodapé já entrega a frase falada completa.
-- No palco principal, mantenha **1 único foco visual** e manchetes curtas (**4 a 10 palavras**). Nunca empilhe 4 camadas de texto competindo simultaneamente.
+## 2. Regras Obrigatórias de Roteiro e Cadência (TTS Google AI Studio)
+1. **Cadência curta e contrastada:**
+   - Média de **6 a 12 palavras por frase**.
+   - Priorize contraste retórico curto para gerar pausas naturais e ênfase na voz (ex.: *"Não foi um produto. Foi uma pessoa."* / *"Isso não é ruído. É risco precificado."*).
+   - **Proibido** redigir parágrafos expositivos longos com cara de artigo lido.
+2. **Duração alvo e quebra de cenas:**
+   - Padrão de **40s a 65s** dividido em **8 a 11 cenas curtas** (proibido molde fixo de 6 cenas longas; máximo 90s apenas se o brief pedir aprofundamento explícito).
+   - **Duração por cena entre 3.5s e 6.5s** (~8 a 15 palavras faladas por cena). Cenas acima de `6.5s` devem ser divididas em 2 cenas consecutivas de atos diferentes ou declarar múltiplos `visual_beats` (`sub_beats`) sincronizados além da `action_word`.
+3. **Micro-beats obrigatórios (`<= 3.5s`):**
+   - Nenhuma cena pode passar de **3.5 segundos** sem mudança visual relevante.
+   - Cenas entre 4s e 6.5s devem declarar explicitamente `action_word` (palavra exata da fala que dispara a mudança de estado no meio da cena — **nunca** nas 2 últimas palavras).
+4. **Encerramento obrigatório (`ClosingCTA`):**
+   - Última cena do vídeo travada entre **4.0s e 5.5s** (~10 a 12 palavras faladas), sempre com `act_type: "ClosingCTA"`.
+   - Estrutura em no máximo **2 frases curtas**:
+     1. Pergunta curta de engajamento vinculada ao tema.
+     2. CTA direto ligado à proposta de valor do perfil (ex.: *"Segue a Renda Simples sem ruído."*).
+   - Proibido encerrar apenas com aviso legal seco ou corte abrupto.
 
-## 3. Os 6 Atos Visuais de Tela Cheia
-1. **Ato de Impacto Tipográfico (`KineticBeat` / `HeroThesisBoard` sem mídia):** tela cheia Carbono (`#070D17`), Papel (`#F6F5F1`) ou Lima (`#B6F23C`), número ou tese central de alto contraste, zero caixa contenedora pesada.
-2. **Ato de Mídia Editorial Sangrada (`SplitMediaEditorial` / `MediaShowcase`):** foto ou B-roll em `cover` limpo com ancoragem facial (`focal_y: 18–22%`) e vinheta editorial `#070D17` — proibido fundo borrado (`blur`) dentro de caixa.
-3. **Ato de Evidência Focada (`GuidedEvidenceTour` / `NewsClipping` / `SocialQuote`):** citação verificada, manchete ou recorte ampliado (*pan & zoom*) com leitura confortável no celular.
-4. **Ato de Dados e Curvas Honestas (`ProgressiveLineChart` / `AnimatedVersusDuel`):** gráficos de palco aberto com matemática real e unidades compatíveis.
-5. **Ato Multi-Entidade Sincronizado (`MultiImageGrid`):** quando a fala citar 2 a 4 pessoas, empresas ou ativos, exiba todos os itens citados iluminando cada um no timestamp exato do nome — nunca corte o 3º ou 4º item nem repita os nomes em pílulas redundantes.
-6. **Ato Vetorial Causal (`GenerativeMotion`):** diagramas SVG com substantivos concretos do tema (`radial_gauge`, `balance_scale`, `concentric_ripple`, `vertical_pillars`, `funnel_flow`, `connected_canvas`), sem repetir o mesmo `scene_layout` em cenas seguidas e sem metáforas genéricas desconexas.
+## 3. Catálogo Fechado dos 9 Atos Oficiais (`act_type` + `act_payload` + `action_word` + `sfx_cue`)
+- `FullBleedEditorial`: foto sangrada com Ken Burns + manchete limpa (4 a 10 palavras) + carimbo ou marca-texto na `action_word`.
+- `EvidenceSpotlight`: print/documento/citação com pan & zoom direto para o trecho falado na `action_word`.
+- `MultiImageGrid`: 2 a 4 pessoas, empresas ou ativos citados na fala, iluminando cada item no timestamp da fala.
+- `KineticContrast`: tela cheia Carbono (`#070D17`), Papel (`#F6F5F1`) ou Lima (`#B6F23C`) com premissa falsa riscada revelando a premissa real na `action_word`.
+- `DominoChain`: 3 a 4 blocos com substantivos reais do tema que tombam em cascata na `action_word`.
+- `StressFracture`: pilar/estrutura central sustentando carga do tema que sofre fissura na `action_word`.
+- `BreakingDataChart`: curva ou barras com matemática honesta e mesma unidade; ponto de inflexão na `action_word`.
+- `TerminalRiskPanel`: painel financeiro em `tabular-nums` com linhas de fatores entrando em sequência (`tick`) e intensidade na `action_word` (usar escala qualitativa quando não houver % factual no brief).
+- `ClosingCTA`: pergunta de engajamento + `@rendasimplesbrasil` + convite para seguir.
 
-## 4. Regras de Honestidade Matemática, Factual e de Transição
-- **Nunca invente números ou percentuais** (`85%`, `100%`) que não existam no Brief ou na fala.
-- **Nunca compare unidades incompatíveis** no mesmo eixo de barras (ex.: número adimensional vs. moeda vs. texto).
-- **Curvas exponenciais reais:** se a fala ou rótulo citar "exponencial" ou "aceleração", a série de pontos deve ter incrementos crescentes reais ($\Delta y_{i+1} > 1.35 \cdot \Delta y_i$) com interpolação monotônica suave.
-- **Transições cinematográficas limpas:** corte seco no respiro acústico entre inversões de superfície, `whip`/`push` de tela inteira (100% de deslocamento sem sobreposição fantasma de textos) e `camera_pan` sequencial.
-- **Tipografia única:** 100% `Plus Jakarta Sans` (`tabular-nums` em números e contadores); zero fontes monoespaçadas.
+## 4. Honestidade Factual e Tipografia
+- **Nunca invente números ou percentuais** (`85%`, `100%`) fora do brief ou da fala.
+- **Nunca compare unidades incompatíveis** no mesmo gráfico.
+- **Tipografia única:** `Plus Jakarta Sans` (`tabular-nums` em números); zero `prop_id` 3D (`prop_id: null`).

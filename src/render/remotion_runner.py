@@ -17,6 +17,7 @@ from PIL import Image, ImageDraw
 
 from src.data.media_inspector import fetch_remote_image_bytes, inspect_media_file
 from src.db.database import DEFAULT_DB_PATH, PipelineDatabase, slugify_topic
+from src.script.schemas import ReelsScript
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -298,6 +299,31 @@ def render_radar(deliverable: dict[str, Any], topic: str) -> Path:
     return out_dir
 
 
+def build_reels_remotion_props(
+    staged_payload: dict[str, Any],
+    alignment: dict[str, Any],
+    audio_rel: str,
+    show_safe_zone: bool = False,
+) -> dict[str, Any]:
+    """Serializes a clean, schema-validated Remotion props payload for Reels."""
+    validated = ReelsScript.model_validate(staged_payload).model_dump()
+    for sc in validated.get("scenes") or []:
+        if isinstance(sc, dict):
+            sc.pop("motion_canvas", None)
+    return {
+        "topic": validated["topic"],
+        "reelPreset": validated["reel_preset"],
+        "directionMode": validated["direction_mode"],
+        "visualStyle": validated["visual_style"],
+        "captionMode": validated["caption_mode"],
+        "bgmTrack": validated["bgm_track"],
+        "scenes": validated["scenes"],
+        "alignment": alignment,
+        "audioFile": audio_rel,
+        "showSafeZone": show_safe_zone,
+    }
+
+
 def render_reels(
     deliverable: dict[str, Any],
     topic: str,
@@ -317,17 +343,12 @@ def render_reels(
     runtime_abs.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(audio_path, runtime_abs)
 
-    props_payload = {
-        "topic": staged_payload["topic"],
-        "directionMode": staged_payload.get("direction_mode") or "adaptive_director",
-        "visualStyle": staged_payload.get("visual_style") or "editorial_grifado",
-        "captionMode": staged_payload.get("caption_mode") or "progressive_clean",
-        "bgmTrack": staged_payload.get("bgm_track") or "editorial_pulse",
-        "scenes": staged_payload["scenes"],
-        "alignment": alignment,
-        "audioFile": runtime_rel,
-        "showSafeZone": show_safe_zone,
-    }
+    props_payload = build_reels_remotion_props(
+        staged_payload=staged_payload,
+        alignment=alignment,
+        audio_rel=runtime_rel,
+        show_safe_zone=show_safe_zone,
+    )
 
     dyn_timeout = max(900, int(float(alignment.get("total_duration_s") or 60.0) * 12))
     try:

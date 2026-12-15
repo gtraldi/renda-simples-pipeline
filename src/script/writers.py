@@ -9,7 +9,7 @@ from src.brand.playbook_store import build_writer_system_prompt
 from src.data.media_finder import auto_hydrate_reels_media
 from src.render.motion_qa import audit_and_autofix_reels_payload
 from src.script.deepseek_client import DeepSeekClient
-from src.script.motion_director import direct_generative_reels_scenes
+from src.script.motion_director import direct_reels_scenes
 from src.script.topic_context import TOPIC_CATEGORY_LABELS, classify_topic
 from src.script.schemas import (
     CarouselDeck,
@@ -21,6 +21,7 @@ from src.script.schemas import (
     ReelsScript,
     SpokenSegment,
     StepItem,
+    normalize_reel_preset,
 )
 
 
@@ -169,16 +170,20 @@ def generate_deliverable_draft(
     visual_style: Optional[str] = None,
     caption_style: Optional[str] = None,
     direction_mode: Optional[str] = None,
+    reel_preset: Optional[str] = None,
     db: Any = None,
     media_dir: Optional[Path] = None,
 ) -> Union[CarouselDeck, RadarPost, ReelsScript]:
+    requested_preset = reel_preset or direction_mode
     if mock_llm:
         if fmt == "carrossel":
             return _mock_carousel(brief, visual_style=visual_style, caption_style=caption_style)
         if fmt == "radar":
             return _mock_radar(brief, visual_style=visual_style, caption_style=caption_style)
         if fmt == "reels":
-            return _mock_reels(brief, visual_style=visual_style, direction_mode=direction_mode)
+            script_obj = _mock_reels(brief, visual_style=visual_style, direction_mode=requested_preset)
+            fixed_payload, _qa = audit_and_autofix_reels_payload(script_obj.model_dump(), brief=brief)
+            return ReelsScript.model_validate(fixed_payload)
         raise ValueError(f"Formato desconhecido: {fmt}")
 
     category = classify_topic(brief["topic"])
@@ -254,14 +259,22 @@ def generate_deliverable_draft(
             )
         return RadarPost.model_validate(dumped)
     if fmt == "reels":
+        reels_user_msg = (
+            user_msg
+            + "\n\nREGRAS DE CADÊNCIA E CONTRATO REELS:\n"
+            + "- Gere de 8 a 11 cenas curtas para vídeos de 40s a 65s (proibido molde fixo de 6 cenas longas).\n"
+            + "- Duração alvo por cena de 3.5s a 6.5s (~8 a 15 palavras/cena; média de 6 a 12 palavras/frase); divida cenas > 6.5s em 2 atos ou declare >= 2 `visual_beats` + `action_word` fora das 2 últimas palavras.\n"
+            + "- Em `editorial_news`: mantenha 60% a 75% das cenas com mídia real combinando `FullBleedEditorial`, `EvidenceSpotlight` e `MultiImageGrid`.\n"
+            + "- Última cena obrigatória: `act_type: \"ClosingCTA\"` entre 4.0s e 5.5s (máx. 2 frases curtas: pergunta de engajamento + CTA direto para seguir @rendasimplesbrasil)."
+        )
         draft = deepseek.chat_json(
             build_writer_system_prompt(
                 "reels",
                 editorial_refs=refs,
                 preferred_visual_style=visual_style,
-                preferred_direction_mode=direction_mode,
+                preferred_direction_mode=requested_preset,
             ),
-            user_msg,
+            reels_user_msg,
             ReelsScript,
             operation="write_reels",
             brief_id=brief["id"],
@@ -269,9 +282,11 @@ def generate_deliverable_draft(
         dumped = _reconcile_deliverable_media("reels", draft.model_dump(), brief)
         if visual_style and visual_style != "auto":
             dumped["visual_style"] = visual_style
-        if direction_mode and direction_mode != "auto":
-            dumped["direction_mode"] = direction_mode
-            if direction_mode == "radar_news":
+        if requested_preset and requested_preset != "auto":
+            resolved_preset = normalize_reel_preset(requested_preset)
+            dumped["reel_preset"] = resolved_preset
+            dumped["direction_mode"] = resolved_preset
+            if str(requested_preset).strip().lower() == "radar_news":
                 dumped["caption_mode"] = "highlighted_strip"
         dumped = auto_hydrate_reels_media(
             dumped,
@@ -280,13 +295,13 @@ def generate_deliverable_draft(
             media_dir=media_dir,
             allow_network=not mock_llm,
         )
-        dumped = direct_generative_reels_scenes(
+        dumped = direct_reels_scenes(
             dumped,
             brief=brief,
             llm_client=deepseek,
             allow_ai=not mock_llm,
         )
-        dumped, _qa = audit_and_autofix_reels_payload(dumped)
+        dumped, _qa = audit_and_autofix_reels_payload(dumped, brief=brief)
         return ReelsScript.model_validate(dumped)
     raise ValueError(f"Formato desconhecido: {fmt}")
 
@@ -375,7 +390,7 @@ def regenerate_single_item(
         scenes[item_index - 1] = updated_scene
         payload["scenes"] = scenes
         payload = auto_hydrate_reels_media(payload, brief=brief, db=db, media_dir=media_dir, allow_network=True)
-        payload, _qa = audit_and_autofix_reels_payload(payload)
+        payload, _qa = audit_and_autofix_reels_payload(payload, brief=brief)
         return ReelsScript.model_validate(payload).model_dump()
 
     raise ValueError("Edição por índice suportada apenas para 'carrossel' e 'reels'.")
@@ -406,7 +421,7 @@ def refine_deliverable_with_ai(
             + (
                 "Mantenha prop_id=null."
                 if fmt in ("carrossel", "radar")
-                else "Use prop_id=null onde houver fotos/prints."
+                else "Use prop_id=null onde houver fotos/prints; mantenha 8–11 cenas de 3.5s–6.5s e ClosingCTA entre 4.0s–5.5s."
             )
         ),
     }
@@ -461,6 +476,6 @@ def refine_deliverable_with_ai(
         ).model_dump()
         reconciled = _reconcile_deliverable_media("reels", out, brief, prev_payload)
         reconciled = auto_hydrate_reels_media(reconciled, brief=brief, db=db, media_dir=media_dir, allow_network=True)
-        reconciled, _qa = audit_and_autofix_reels_payload(reconciled)
+        reconciled, _qa = audit_and_autofix_reels_payload(reconciled, brief=brief)
         return ReelsScript.model_validate(reconciled).model_dump()
     raise ValueError(f"Formato inválido: {fmt}")

@@ -295,6 +295,7 @@ class SceneTiming:
     end_s: float
     start_frame: int
     end_frame: int
+    action_frame: int = 0
     segments: list[dict[str, Any]] = field(default_factory=list)
 
 
@@ -985,6 +986,19 @@ def align_display_to_audio(
             end_frame = min(total_frames - (num_scenes - 1 - idx), int(round(end_s * fps)))
 
         start_frame = prev_end_frame
+        dur_frames = max(1, end_frame - start_frame)
+        action_frame = int(round(dur_frames * 0.45))
+        raw_action = getattr(scene, "action_word", None)
+        target_tok = _normalize_match_token(raw_action) if raw_action else ""
+        if target_tok and len(scene_words) >= 3:
+            eligible_words = scene_words[:-2]
+            matched_dw = next(
+                (dw for dw in eligible_words if _normalize_match_token(dw.word) == target_tok),
+                None,
+            )
+            if matched_dw is not None:
+                action_frame = max(0, min(dur_frames - 1, int(round((matched_dw.start_s - start_s) * fps))))
+
         scene_ranges.append(
             SceneTiming(
                 scene_index=scene.index,
@@ -992,6 +1006,7 @@ def align_display_to_audio(
                 end_s=end_s,
                 start_frame=start_frame,
                 end_frame=end_frame,
+                action_frame=action_frame,
                 segments=segment_timings_by_scene.get(scene.index, []),
             )
         )

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from typing import Any, Literal, Optional
+from typing import Any, Literal, Optional, Union
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -107,10 +107,72 @@ MediaLayoutMode = Literal[
 
 MediaFitMode = Literal["auto", "contain", "cover", "overlay_pill", "overlay_circle", "badge"]
 
-ReelsVisualComponent = Literal[
-    "GenerativeMotion",
-    "SplitMediaEditorial",
+ReelPreset = Literal[
+    "editorial_news",
+    "motion_explainer",
+]
+
+ReelsDirectionMode = ReelPreset
+
+_REEL_PRESET_ALIASES: dict[str, ReelPreset] = {
+    "editorial_news": "editorial_news",
+    "explainer_editorial": "editorial_news",
+    "radar_news": "editorial_news",
+    "motion_explainer": "motion_explainer",
+    "motion_graphics": "motion_explainer",
+    "kinetic_punch": "motion_explainer",
+}
+
+
+def normalize_reel_preset(value: Any, fallback: ReelPreset = "editorial_news") -> ReelPreset:
+    key = str(value or "").strip().lower()
+    return _REEL_PRESET_ALIASES.get(key, fallback)
+
+
+def infer_reel_preset_from_scenes(scenes: Any) -> ReelPreset:
+    if not isinstance(scenes, list):
+        return "editorial_news"
+    has_media = False
+    media_query_count = 0
+    for sc in scenes:
+        if not isinstance(sc, dict):
+            continue
+        imgs = [m for m in (sc.get("media_images") or []) if isinstance(m, dict) and m.get("url")]
+        if imgs or sc.get("news_clipping") or sc.get("social_quote"):
+            has_media = True
+            break
+        if str(sc.get("media_query") or "").strip():
+            media_query_count += 1
+    return "editorial_news" if (has_media or media_query_count >= 2) else "motion_explainer"
+
+
+ReelsActType = Literal[
+    "FullBleedEditorial",
+    "EvidenceSpotlight",
     "MultiImageGrid",
+    "KineticContrast",
+    "DominoChain",
+    "StressFracture",
+    "BreakingDataChart",
+    "TerminalRiskPanel",
+    "ClosingCTA",
+]
+
+SfxCue = Literal["whoosh", "pop", "tick", "none"]
+
+ReelsVisualComponent = Literal[
+    # Official 9-act catalog (Phase 2+)
+    "FullBleedEditorial",
+    "EvidenceSpotlight",
+    "MultiImageGrid",
+    "KineticContrast",
+    "DominoChain",
+    "StressFracture",
+    "BreakingDataChart",
+    "TerminalRiskPanel",
+    "ClosingCTA",
+    # Legacy visual components kept for backward compatibility with SQLite / Remotion Phase 2
+    "SplitMediaEditorial",
     "AnimatedNodeNetwork",
     "AnimatedVersusDuel",
     "MechanismFlow",
@@ -131,26 +193,6 @@ ReelsVisualComponent = Literal[
     "KineticBeat",
 ]
 
-GenerativeAccentRole = Literal["neutral", "lime_focus", "danger_rose", "paper_contrast"]
-GenerativeNodeKind = Literal["card", "metric", "glyph", "photo", "pill", "gauge", "balance"]
-GenerativeMotionKind = Literal[
-    "spring_pop",
-    "slide_up",
-    "slide_right",
-    "draw_stroke",
-    "wipe_highlight",
-    "pulse_glow",
-    "count_up",
-    "tilt_balance",
-]
-GENERATIVE_GLYPH_IDS: frozenset[str] = frozenset(
-    {
-        "chip", "bank", "shield", "scale", "vault", "trend_up", "trend_down", "globe",
-        "shock", "clock", "capital", "factory", "brain", "crowd", "document", "alert",
-        "chain", "rate", "wallet", "flame", "target", "search", "check", "spark",
-    }
-)
-
 ReelsCameraMove = Literal[
     "push_in",
     "pull_out",
@@ -165,14 +207,6 @@ ReelsSurfaceTheme = Literal[
     "dark",
     "paper",
     "lime",
-]
-
-ReelsDirectionMode = Literal[
-    "adaptive_director",
-    "explainer_editorial",
-    "motion_graphics",
-    "radar_news",
-    "kinetic_punch",
 ]
 
 ReelsCaptionMode = Literal[
@@ -492,126 +526,192 @@ class VisualBeat(BaseModel):
     )
 
 
-class GenerativeNode(BaseModel):
-    id: str = Field(default="n1")
-    kind: GenerativeNodeKind = "card"
-    x: float = Field(default=50.0)
-    y: float = Field(default=50.0)
-    w: float = Field(default=38.0)
-    title: Optional[str] = None
-    subtitle: Optional[str] = None
-    value: Optional[str] = None
-    badge: Optional[str] = None
-    glyph: Optional[str] = None
-    svg_path: Optional[str] = None
-    media_index: Optional[int] = None
-    gauge_pct: Optional[float] = None
-    count_from: Optional[float] = None
-    count_to: Optional[float] = None
-    prefix: str = ""
-    suffix: str = ""
-    accent_role: GenerativeAccentRole = "neutral"
-    motion: GenerativeMotionKind = "spring_pop"
-    trigger_word: Optional[str] = None
-
-    @field_validator("kind", mode="before")
-    @classmethod
-    def _coerce_kind(cls, v: Any) -> str:
-        s = str(v or "card").strip().lower()
-        return s if s in ("card", "metric", "glyph", "photo", "pill", "gauge", "balance") else "card"
-
-    @field_validator("accent_role", mode="before")
-    @classmethod
-    def _coerce_accent(cls, v: Any) -> str:
-        s = str(v or "neutral").strip().lower()
-        return s if s in ("neutral", "lime_focus", "danger_rose", "paper_contrast") else "neutral"
-
-    @field_validator("motion", mode="before")
-    @classmethod
-    def _coerce_motion(cls, v: Any) -> str:
-        s = str(v or "spring_pop").strip().lower()
-        valid = ("spring_pop", "slide_up", "slide_right", "draw_stroke", "wipe_highlight", "pulse_glow", "count_up", "tilt_balance")
-        return s if s in valid else "spring_pop"
-
-    @field_validator("glyph", mode="before")
-    @classmethod
-    def _coerce_glyph(cls, v: Any) -> Optional[str]:
-        if v is None or str(v).strip() == "":
-            return None
-        s = str(v).strip().lower()
-        return s if s in GENERATIVE_GLYPH_IDS else "spark"
+_ACTION_STOPWORDS: frozenset[str] = frozenset(
+    {
+        "a", "o", "as", "os", "de", "do", "da", "dos", "das", "em", "no", "na", "nos", "nas",
+        "para", "por", "com", "sem", "que", "uma", "um", "mas", "mais", "como", "isso", "esse",
+        "essa", "seu", "sua", "seus", "suas", "sao", "são", "nao", "não", "voce", "você", "sobre",
+    }
+)
 
 
-class GenerativeConnector(BaseModel):
-    from_id: str
-    to_id: str
-    curve: Literal["bezier", "straight", "step"] = "bezier"
-    style: Literal["solid", "dashed", "pulse"] = "pulse"
-    label: Optional[str] = None
-    accent_role: GenerativeAccentRole = "lime_focus"
-    trigger_word: Optional[str] = None
-
-    @field_validator("curve", mode="before")
-    @classmethod
-    def _coerce_curve(cls, v: Any) -> str:
-        s = str(v or "bezier").strip().lower()
-        return s if s in ("bezier", "straight", "step") else "bezier"
-
-    @field_validator("style", mode="before")
-    @classmethod
-    def _coerce_style(cls, v: Any) -> str:
-        s = str(v or "pulse").strip().lower()
-        return s if s in ("solid", "dashed", "pulse") else "pulse"
-
-    @field_validator("accent_role", mode="before")
-    @classmethod
-    def _coerce_accent(cls, v: Any) -> str:
-        s = str(v or "lime_focus").strip().lower()
-        return s if s in ("neutral", "lime_focus", "danger_rose", "paper_contrast") else "lime_focus"
+def pick_mid_action_word(display_text: str) -> Optional[str]:
+    """Selects a content word near 45% of display_text, never in the last 2 words."""
+    tokens = re.findall(r"[A-Za-zÀ-ÿ0-9%$.,+-]+", display_text or "")
+    if len(tokens) < 3:
+        return None
+    eligible = [tok.strip(".,;:!?()[]\"'") for tok in tokens[:-2]]
+    eligible = [t for t in eligible if t]
+    if not eligible:
+        return None
+    target_idx = max(0, min(len(eligible) - 1, int(round(len(tokens) * 0.45))))
+    best_tok: Optional[str] = None
+    best_dist = 10_000
+    for idx, tok in enumerate(eligible):
+        if len(tok) >= 4 and tok.lower() not in _ACTION_STOPWORDS:
+            dist = abs(idx - target_idx)
+            if dist < best_dist:
+                best_dist = dist
+                best_tok = tok
+    return best_tok or eligible[min(target_idx, len(eligible) - 1)]
 
 
-class GenerativeBackdropShape(BaseModel):
-    kind: Literal["radar_rings", "funnel", "split_zone", "grid_cross", "custom_svg_path"] = "radar_rings"
-    path_d: Optional[str] = None
-    accent_role: GenerativeAccentRole = "neutral"
-    trigger_word: Optional[str] = None
+def sanitize_action_word(
+    action_word: Optional[str],
+    display_text: str,
+    fallback_pick: bool = False,
+) -> Optional[str]:
+    """Ensures action_word is present in display_text and never falls in the last 2 words."""
+    tokens = re.findall(r"[A-Za-zÀ-ÿ0-9%$.,+-]+", display_text or "")
+    if len(tokens) < 3:
+        return None
+    cleaned = str(action_word or "").strip().strip(".,;:!?()[]\"'")
+    if not cleaned:
+        return pick_mid_action_word(display_text) if fallback_pick else None
+    eligible_lower = [t.strip(".,;:!?()[]\"'").lower() for t in tokens[:-2]]
+    if cleaned.lower() in eligible_lower:
+        return cleaned
+    return pick_mid_action_word(display_text) if fallback_pick else None
 
-    @field_validator("kind", mode="before")
-    @classmethod
-    def _coerce_kind(cls, v: Any) -> str:
-        s = str(v or "radar_rings").strip().lower()
-        return s if s in ("radar_rings", "funnel", "split_zone", "grid_cross", "custom_svg_path") else "radar_rings"
 
-    @field_validator("accent_role", mode="before")
-    @classmethod
-    def _coerce_accent(cls, v: Any) -> str:
-        s = str(v or "neutral").strip().lower()
-        return s if s in ("neutral", "lime_focus", "danger_rose", "paper_contrast") else "neutral"
+class FullBleedEditorialSpec(BaseModel):
+    stamp_text: Optional[str] = None
+    highlight_mode: Literal["none", "stamp", "highlighter", "strike"] = "highlighter"
+    focal_y: int = Field(default=20, ge=0, le=100)
 
 
-GenerativeSceneLayout = Literal[
-    "radial_gauge",
-    "balance_scale",
-    "concentric_ripple",
-    "vertical_pillars",
-    "funnel_flow",
-    "connected_canvas",
+class EvidenceSpotlightSpec(BaseModel):
+    focus_region: Literal["top", "center", "bottom"] = "center"
+    highlight_phrase: Optional[str] = None
+    source_label: Optional[str] = None
+
+
+class MultiImageGridSpec(BaseModel):
+    entity_labels: list[str] = Field(default_factory=list, max_length=4)
+
+
+class KineticContrastSpec(BaseModel):
+    false_premise: Optional[str] = None
+    true_premise: str = ""
+    strike_style: Literal["highlighter", "danger_strike", "none"] = "danger_strike"
+
+
+class DominoChainSpec(BaseModel):
+    blocks: list[str] = Field(default_factory=list, max_length=4)
+    impact_label: Optional[str] = None
+
+
+class StressFractureSpec(BaseModel):
+    load_label: str = ""
+    pillar_label: str = ""
+    fracture_risk: str = ""
+    accent_tone: Literal["danger_rose", "lime"] = "danger_rose"
+
+
+class ChartPointSpec(BaseModel):
+    label: str
+    value: float
+    display_value: Optional[str] = None
+    accent: bool = False
+
+
+class BreakingDataChartSpec(BaseModel):
+    chart_kind: Literal["line", "bars", "versus"] = "line"
+    unit: str = "%"
+    points: list[ChartPointSpec] = Field(default_factory=list, max_length=8)
+    secondary_points: list[ChartPointSpec] = Field(default_factory=list, max_length=8)
+    inflection_label: Optional[str] = None
+
+
+class TerminalRiskRowSpec(BaseModel):
+    label: str
+    status: str
+    severity: Literal["neutral", "lime", "danger_rose"] = "neutral"
+
+
+class TerminalRiskPanelSpec(BaseModel):
+    panel_title: str = "PAINEL DE RISCO"
+    rows: list[TerminalRiskRowSpec] = Field(default_factory=list, max_length=5)
+    intensity_label: Optional[str] = None
+
+
+class ClosingCTASpec(BaseModel):
+    engagement_question: str = ""
+    cta_line: str = "Segue a Renda Simples para acompanhar o mercado sem ruído."
+    handle: str = "@rendasimplesbrasil"
+
+
+ActPayloadUnion = Union[
+    FullBleedEditorialSpec,
+    EvidenceSpotlightSpec,
+    MultiImageGridSpec,
+    KineticContrastSpec,
+    DominoChainSpec,
+    StressFractureSpec,
+    BreakingDataChartSpec,
+    TerminalRiskPanelSpec,
+    ClosingCTASpec,
 ]
 
+ACT_SPEC_BY_TYPE: dict[str, type[BaseModel]] = {
+    "FullBleedEditorial": FullBleedEditorialSpec,
+    "EvidenceSpotlight": EvidenceSpotlightSpec,
+    "MultiImageGrid": MultiImageGridSpec,
+    "KineticContrast": KineticContrastSpec,
+    "DominoChain": DominoChainSpec,
+    "StressFracture": StressFractureSpec,
+    "BreakingDataChart": BreakingDataChartSpec,
+    "TerminalRiskPanel": TerminalRiskPanelSpec,
+    "ClosingCTA": ClosingCTASpec,
+}
 
-class MotionCanvasSpec(BaseModel):
-    scene_layout: GenerativeSceneLayout = "connected_canvas"
-    metaphor: Optional[str] = None
-    backdrop_shapes: list[GenerativeBackdropShape] = Field(default_factory=list)
-    nodes: list[GenerativeNode] = Field(default_factory=list, max_length=6)
-    connectors: list[GenerativeConnector] = Field(default_factory=list, max_length=6)
+_LEGACY_COMPONENT_TO_ACT: dict[str, ReelsActType] = {
+    "FullBleedEditorial": "FullBleedEditorial",
+    "SplitMediaEditorial": "FullBleedEditorial",
+    "MediaShowcase": "FullBleedEditorial",
+    "EvidenceSpotlight": "EvidenceSpotlight",
+    "GuidedEvidenceTour": "EvidenceSpotlight",
+    "NewsClipping": "EvidenceSpotlight",
+    "SocialQuote": "EvidenceSpotlight",
+    "BankNotification": "EvidenceSpotlight",
+    "MultiImageGrid": "MultiImageGrid",
+    "KineticContrast": "KineticContrast",
+    "KineticBeat": "KineticContrast",
+    "HeroThesisBoard": "KineticContrast",
+    "CoinStack": "KineticContrast",
+    "DominoChain": "DominoChain",
+    "MechanismFlow": "DominoChain",
+    "AnimatedNodeNetwork": "DominoChain",
+    "GenerativeMotion": "DominoChain",
+    "StressFracture": "StressFracture",
+    "BreakingDataChart": "BreakingDataChart",
+    "ProgressiveLineChart": "BreakingDataChart",
+    "AnimatedVersusDuel": "BreakingDataChart",
+    "ComparisonScale": "BreakingDataChart",
+    "RateMagnifier": "BreakingDataChart",
+    "TerminalRiskPanel": "TerminalRiskPanel",
+    "SpotlightLadder": "TerminalRiskPanel",
+    "TimelineCounter": "TerminalRiskPanel",
+    "ReceiptRollout": "TerminalRiskPanel",
+    "ClosingCTA": "ClosingCTA",
+    "CharacterInsight": "ClosingCTA",
+}
 
-    @field_validator("scene_layout", mode="before")
-    @classmethod
-    def _coerce_scene_layout(cls, v: Any) -> str:
-        s = str(v or "connected_canvas").strip().lower()
-        valid = ("radial_gauge", "balance_scale", "concentric_ripple", "vertical_pillars", "funnel_flow", "connected_canvas")
-        return s if s in valid else "connected_canvas"
+
+def resolve_act_type_for_scene(data: dict[str, Any]) -> ReelsActType:
+    raw_act = str(data.get("act_type") or "").strip()
+    if raw_act in ACT_SPEC_BY_TYPE:
+        return raw_act  # type: ignore[return-value]
+    comp = str(data.get("visual_component") or "").strip()
+    imgs = [m for m in (data.get("media_images") or []) if isinstance(m, dict) and m.get("url")]
+    if comp == "GenerativeMotion" and len(imgs) == 1:
+        comp = "FullBleedEditorial"
+    mapped = _LEGACY_COMPONENT_TO_ACT.get(comp, "KineticContrast")
+    if mapped == "FullBleedEditorial" and len(imgs) == 1:
+        mtype = str(imgs[0].get("media_type") or "").lower()
+        if mtype in ("screenshot", "chart", "logo") or imgs[0].get("fit_mode") == "contain":
+            return "EvidenceSpotlight"
+    return mapped
 
 
 class ReelsScene(BaseModel):
@@ -620,20 +720,54 @@ class ReelsScene(BaseModel):
     headline: str
     highlight_value: Optional[str] = None
     sub_label: Optional[str] = None
-    visual_component: ReelsVisualComponent
+    act_type: ReelsActType = "KineticContrast"
+    act_payload: Optional[ActPayloadUnion] = None
+    action_word: Optional[str] = Field(
+        default=None,
+        description="Palavra de spoken_segments.display_text que dispara a mudança de estado da cena (nunca nas 2 últimas palavras)",
+    )
+    sfx_cue: SfxCue = "whoosh"
+    visual_component: ReelsVisualComponent = "KineticContrast"
     prop_id: Optional[PropId] = None
     transition: ReelsTransition = "camera_pan"
     camera_move: ReelsCameraMove = "push_in"
     surface_theme: ReelsSurfaceTheme = "auto"
     media_query: Optional[str] = None
-    sfx: Literal["whoosh", "pop", "tick", "none"] = "whoosh"
+    sfx: SfxCue = "whoosh"
     visual_data: dict[str, Any] = Field(default_factory=dict)
     visual_beats: list[VisualBeat] = Field(default_factory=list)
-    motion_canvas: Optional[MotionCanvasSpec] = None
     media_images: list[MediaImageItem] = Field(default_factory=list)
     news_clipping: Optional[NewsClipping] = None
     social_quote: Optional[SocialQuote] = None
     spoken_segments: list[SpokenSegment] = Field(min_length=1, max_length=6)
+
+    @model_validator(mode="before")
+    @classmethod
+    def normalize_act_contract(cls, data: Any) -> Any:
+        if not isinstance(data, dict):
+            return data
+        out = dict(data)
+        act_type = resolve_act_type_for_scene(out)
+        out["act_type"] = act_type
+        raw_comp = str(out.get("visual_component") or "").strip()
+        if not raw_comp or raw_comp == "GenerativeMotion":
+            out["visual_component"] = act_type
+
+        raw_cue = out.get("sfx_cue") or out.get("sfx") or "whoosh"
+        if raw_cue not in ("whoosh", "pop", "tick", "none"):
+            raw_cue = "whoosh"
+        out["sfx_cue"] = raw_cue
+        out["sfx"] = raw_cue
+
+        raw_payload = out.get("act_payload")
+        spec_cls = ACT_SPEC_BY_TYPE[act_type]
+        if isinstance(raw_payload, BaseModel):
+            raw_payload = raw_payload.model_dump()
+        if isinstance(raw_payload, dict):
+            out["act_payload"] = spec_cls.model_validate(raw_payload)
+        else:
+            out["act_payload"] = spec_cls()
+        return out
 
     @field_validator("transition", mode="before")
     @classmethod
@@ -663,6 +797,12 @@ class ReelsScene(BaseModel):
     def enforce_media_or_prop_exclusivity(self) -> "ReelsScene":
         # 3D props are disabled globally in favor of real media & dark editorial cards
         self.prop_id = None
+        self.action_word = sanitize_action_word(
+            self.action_word,
+            self.full_display_text,
+            fallback_pick=False,
+        )
+        self.sfx = self.sfx_cue
         return self
 
     @property
@@ -676,7 +816,8 @@ class ReelsScene(BaseModel):
 
 class ReelsScript(BaseModel):
     topic: str
-    direction_mode: ReelsDirectionMode = "adaptive_director"
+    reel_preset: ReelPreset = "editorial_news"
+    direction_mode: ReelPreset = "editorial_news"
     visual_style: UnifiedVisualStyle = "editorial_grifado"
     caption_mode: ReelsCaptionMode = "progressive_clean"
     bgm_track: Literal["editorial_pulse", "calm_ambient", "none"] = "editorial_pulse"
@@ -684,13 +825,23 @@ class ReelsScript(BaseModel):
     scenes: list[ReelsScene] = Field(min_length=5, max_length=24)
     instagram_caption: str
 
-    @field_validator("direction_mode", mode="before")
+    @model_validator(mode="before")
     @classmethod
-    def coerce_direction_mode(cls, v: Any) -> str:
-        s = str(v or "").strip()
-        if s in ("adaptive_director", "explainer_editorial", "motion_graphics", "radar_news", "kinetic_punch"):
-            return s
-        return "adaptive_director"
+    def coerce_reel_preset_and_direction_mode(cls, data: Any) -> Any:
+        if not isinstance(data, dict):
+            return data
+        out = dict(data)
+        raw_preset = str(out.get("reel_preset") or "").strip().lower()
+        raw_dir = str(out.get("direction_mode") or "").strip().lower()
+        if raw_preset in _REEL_PRESET_ALIASES:
+            resolved = _REEL_PRESET_ALIASES[raw_preset]
+        elif raw_dir in _REEL_PRESET_ALIASES:
+            resolved = _REEL_PRESET_ALIASES[raw_dir]
+        else:
+            resolved = infer_reel_preset_from_scenes(out.get("scenes"))
+        out["reel_preset"] = resolved
+        out["direction_mode"] = resolved
+        return out
 
     @field_validator("voice_pace", mode="before")
     @classmethod

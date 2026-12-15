@@ -1,96 +1,121 @@
 from __future__ import annotations
 
 import json
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, Field
 
-from src.render.motion_qa import sanitize_and_layout_motion_canvas
-from src.script.schemas import MotionCanvasSpec
+from src.script.schemas import (
+    ACT_SPEC_BY_TYPE,
+    SfxCue,
+    infer_reel_preset_from_scenes,
+    normalize_reel_preset,
+    sanitize_action_word,
+)
 
 
-class SceneMotionPatch(BaseModel):
+DirectedActType = Literal[
+    "KineticContrast",
+    "DominoChain",
+    "StressFracture",
+    "BreakingDataChart",
+    "TerminalRiskPanel",
+]
+
+_MEDIA_ACTS = frozenset(
+    {
+        "FullBleedEditorial",
+        "EvidenceSpotlight",
+        "MultiImageGrid",
+        "SplitMediaEditorial",
+        "MediaShowcase",
+        "GuidedEvidenceTour",
+    }
+)
+
+
+class SceneActDirection(BaseModel):
     index: int
-    use_generative: bool = True
-    motion_canvas: Optional[MotionCanvasSpec] = None
+    act_type: DirectedActType
+    action_word: Optional[str] = None
+    sfx_cue: SfxCue = "pop"
+    act_payload: dict[str, Any] = Field(default_factory=dict)
 
 
-class MotionDirectionBatch(BaseModel):
-    scenes: list[SceneMotionPatch] = Field(default_factory=list)
+class ReelsDirectionBatch(BaseModel):
+    scenes: list[SceneActDirection] = Field(default_factory=list)
 
 
-_DIRECTOR_SYSTEM_PROMPT = """Você é o Diretor de Arte de Motion Graphics do perfil editorial financeiro @rendasimplesbrasil.
-Sua missão é dar LIBERDADE GENERATIVA de metáforas visuais, diagramas vetoriais, balanças, funis, velocímetros e fotos conectadas por setas SVG — SEMPRE respeitando o DNA Abstrato da Marca:
+_DIRECTOR_SYSTEM_PROMPT = """Você é o Diretor de Arte de Motion Editorial do perfil @rendasimplesbrasil.
+Sua missão é selecionar atos tipados do catálogo fechado para cenas conceituais (sem mídia anexada), mantendo identidade Carbono (#070D17), Papel (#F6F5F1) e Lima (#B6F23C).
 
-DNA ABSTRATO TRAVADO (OBRIGATÓRIO):
-1. REGRA CROMÁTICA 80 / 15 / 5 (somente papéis semânticos — nunca invente cores):
-   - `neutral`: estrutura base (Carbono #070D17 / Papel #F6F5F1 / Cartão #0E1726).
-   - `lime_focus`: Verde-Lima #B6F23C reservado EXCLUSIVAMENTE para o máximo de 1 ou 2 elementos que representam o clímax/foco ativo da frase.
-   - `danger_rose`: usado apenas para perdas, descontos, impostos ou risco negativo.
-   - `paper_contrast`: destaque de contraste claro/escuro.
-2. ESTÉTICA EDITORIAL FINANCEIRA ARQUITETÔNICA (Bloomberg / Finclass / Vox):
-   - Composições limpas, geométricas, de alto impacto e legibilidade imediata em 9:16.
-   - Use de 2 a 4 nós por cena (`nodes`, máximo 5) bem espaçados nas coordenadas normalizadas `x: 20..80`, `y: 18..82`, `w: 28..74` para ZERO sobreposição.
-3. VARIEDADE OBRIGATÓRIA DE REPRESENTAÇÕES VISUAIS (`scene_layout` — NUNCA repita o mesmo layout nem `connected_canvas` em cenas seguidas!):
-   - Escolha `scene_layout` conforme o conceito da cena:
-     * `radial_gauge`: Anel SVG circular gigante animado (`gauge_pct: 0..100`) com métrica central + 1 ou 2 cards laterais (ideal para percentuais, participação, risco, adesão).
-     * `balance_scale`: Balança mecânica vetorial completa com pivô, haste inclinável e 2 pratos suspensos por cabos (ideal para dilemas, prós vs contras, risco vs retorno).
-     * `concentric_ripple`: Núcleo central pulsante com ondas de choque concêntricas + 2 a 3 satélites nos cantos (ideal para efeito dominó, reação em cadeia, impacto no mercado).
-     * `vertical_pillars`: 2 a 4 colunas verticais crescendo da linha de base com valores vivos no topo (ideal para evolução, ranking, comparação de múltiplos fatores).
-     * `funnel_flow`: Funil vetorial central com até 3 etapas empilhadas e setas curtas para baixo (ideal para filtros, impostos, processo passo a passo).
-     * `connected_canvas`: Mapa conectado por setas SVG — use NO MÁXIMO 1 vez a cada 2 cenas e principalmente quando houver `kind='photo'` (`media_index: 0`) conectado a dados!
-4. SINCRONIA, CLAREZA COGNITIVA E HONESTIDADE MATEMÁTICA (100% AGNÓSTICO DE TEMA):
-   - O primeiro nó (`nodes[0]`) DEVE ter `trigger_word: null` para entrar instantaneamente no frame 0 da cena.
-   - NUNCA coloque `trigger_word` nas 2 últimas palavras de `spoken_text`.
-   - NUNCA invente percentuais (`85%`, `100%`) que não estejam presentes no tema/fala; se não houver percentual factual, NÃO use `radial_gauge` — prefira `balance_scale`, `concentric_ripple`, `funnel_flow` ou `connected_canvas`.
-   - Em `vertical_pillars`, todas as colunas devem usar a MESMA unidade/grandeza (nunca misture número adimensional, moeda e texto no mesmo gráfico).
-   - Use substantivos literais e diretos do tema falado (máx. 4–6 palavras por nó) para complementar a fala sem competir com a legenda.
-   - Use `backdrop_shapes` (`radar_rings`, `funnel`, `split_zone`, `grid_cross` ou `custom_svg_path`), `nodes.kind` (`photo`, `gauge`, `balance`, `metric`, `glyph`, `card`, `pill`) e `connectors` com `trigger_word` exata da fala.
+CATÁLOGO DE ATOS PERMITIDOS (nunca use coordenadas x/y/w nem diagramas livres):
+- `KineticContrast`: tese em tela cheia com `false_premise` riscada e `true_premise` revelada na `action_word`.
+- `DominoChain`: `blocks` (3 a 4 substantivos reais do tema) que tombam em cascata na `action_word` + `impact_label`.
+- `StressFracture`: `load_label`, `pillar_label`, `fracture_risk` e `accent_tone` (`danger_rose` ou `lime`).
+- `BreakingDataChart`: `chart_kind` (`line`|`bars`|`versus`), `unit`, `points` (e opcional `secondary_points`), `inflection_label` — APENAS com números reais do brief/fala.
+- `TerminalRiskPanel`: `panel_title`, `rows` (`[{label, status, severity}]` com escala qualitativa quando não houver % factual) e `intensity_label`.
 
-Retorne APENAS JSON compatível com MotionDirectionBatch para as cenas selecionadas."""
+REGRAS OBRIGATÓRIAS:
+1. NUNCA repita o mesmo `act_type` em cenas consecutivas.
+2. NUNCA invente percentuais ou números ausentes do brief ou da fala.
+3. Escolha `action_word` exata da fala (`spoken_text`), NUNCA nas 2 últimas palavras.
+4. Defina `sfx_cue` coerente (`pop` para impacto/carimbo/fratura, `tick` para dados/painel, `whoosh` para fluxo).
+Retorne APENAS JSON compatível com ReelsDirectionBatch."""
 
 
-_PRESERVE_COMPONENTS = {"MultiImageGrid", "GuidedEvidenceTour", "ProgressiveLineChart", "KineticBeat"}
+def scene_has_preserved_media(sc: dict[str, Any]) -> bool:
+    """Returns True when a scene owns real media/evidence that must never be overwritten by box diagrams."""
+    imgs = [m for m in (sc.get("media_images") or []) if isinstance(m, dict) and m.get("url")]
+    if imgs or sc.get("news_clipping") or sc.get("social_quote"):
+        return True
+    comp = str(sc.get("act_type") or sc.get("visual_component") or "").strip()
+    if comp in _MEDIA_ACTS and str(sc.get("media_query") or "").strip():
+        return True
+    return False
 
 
-def direct_generative_reels_scenes(
+def direct_reels_scenes(
     payload: dict[str, Any],
     brief: dict[str, Any],
     llm_client: Any,
     allow_ai: bool = True,
 ) -> dict[str, Any]:
     """
-    2nd-Pass Generative Motion Art Director (Gemini 3.8 Flash in Orchestra).
-    Designs bespoke, brand-tokenized MotionCanvasSpec scenes for conceptual & single-photo chapters,
-    with safe graceful fallback if the client is a stub/offline or fails.
+    2nd-Pass Typed Act Director.
+    Enriches conceptual scenes with typed acts, action_word, and sfx_cue while strictly
+    preserving attached media in `editorial_news` and keeping `ClosingCTA` intact.
     """
     if not allow_ai or llm_client is None or not hasattr(llm_client, "chat_json"):
         return payload
 
     scenes = payload.get("scenes") or []
-    if not scenes:
+    if len(scenes) < 2:
         return payload
 
-    direction_mode = str(payload.get("direction_mode") or "explainer_editorial").strip().lower()
-    if direction_mode == "kinetic_punch":
-        return payload
+    preset = normalize_reel_preset(
+        payload.get("reel_preset") or payload.get("direction_mode"),
+        fallback=infer_reel_preset_from_scenes(scenes),
+    )
 
+    last_idx = len(scenes) - 1
     candidates: list[dict[str, Any]] = []
+    max_targets = 2 if preset == "editorial_news" else max(2, last_idx)
+
     for idx, sc in enumerate(scenes):
-        if not isinstance(sc, dict):
+        if idx >= last_idx or not isinstance(sc, dict):
             continue
-        imgs = [m for m in (sc.get("media_images") or []) if isinstance(m, dict) and m.get("url")]
-        comp = str(sc.get("visual_component") or "")
-        # Never overwrite 2..4 portrait triptychs, full-readability print tours, or line charts
-        if len(imgs) >= 2 or comp in _PRESERVE_COMPONENTS:
+        if scene_has_preserved_media(sc):
             continue
-        # In motion_graphics, direct up to 65% of scenes; in explainer_editorial, up to 50% (including 1-photo connected scenes)
-        max_targets = max(2, round(len(scenes) * (0.65 if direction_mode == "motion_graphics" else 0.50)))
+        if str(sc.get("act_type") or sc.get("visual_component") or "") == "ClosingCTA":
+            continue
         if len(candidates) >= max_targets:
             break
-        # Keep variety: skip every other scene in hybrid mode if already rich SVG component
-        if direction_mode != "motion_graphics" and comp in ("MechanismFlow", "TimelineCounter") and idx % 2 == 1:
-            continue
+        spoken = " ".join(
+            str(seg.get("display_text") or "")
+            for seg in (sc.get("spoken_segments") or [])
+            if isinstance(seg, dict)
+        ).strip()
         candidates.append(
             {
                 "index": sc.get("index", idx + 1),
@@ -98,13 +123,8 @@ def direct_generative_reels_scenes(
                 "headline": sc.get("headline"),
                 "highlight_value": sc.get("highlight_value"),
                 "sub_label": sc.get("sub_label"),
-                "has_single_photo": len(imgs) == 1,
-                "photo_caption": imgs[0].get("caption") if imgs else None,
-                "spoken_text": " ".join(
-                    str(seg.get("display_text") or "")
-                    for seg in (sc.get("spoken_segments") or [])
-                    if isinstance(seg, dict)
-                ),
+                "current_act": sc.get("act_type") or sc.get("visual_component"),
+                "spoken_text": spoken,
             }
         )
 
@@ -114,16 +134,9 @@ def direct_generative_reels_scenes(
     user_msg = json.dumps(
         {
             "topic": brief.get("topic") or payload.get("topic"),
-            "direction_mode": direction_mode,
+            "reel_preset": preset,
             "visual_style": payload.get("visual_style"),
             "target_scenes": candidates,
-            "instruction": (
-                "Crie composições `motion_canvas` únicas e variadas para cada cena em `target_scenes`. "
-                "OBRIGATÓRIO: alterne `scene_layout` entre `radial_gauge`, `balance_scale`, `concentric_ripple`, "
-                "`vertical_pillars`, `funnel_flow` e `connected_canvas` — NUNCA repita o mesmo `scene_layout` em cenas seguidas! "
-                "Deixe `nodes[0].trigger_word = null` (entrada imediata) e não use as 2 últimas palavras da fala como `trigger_word`. "
-                "Quando `has_single_photo` for true, inclua um nó `kind='photo', media_index=0` conectado a medidores/cards SVG."
-            ),
         },
         ensure_ascii=False,
         indent=2,
@@ -133,30 +146,46 @@ def direct_generative_reels_scenes(
         batch = llm_client.chat_json(
             system_prompt=_DIRECTOR_SYSTEM_PROMPT,
             user_prompt=user_msg,
-            schema_model=MotionDirectionBatch,
-            temperature=0.55,
+            schema_model=ReelsDirectionBatch,
+            temperature=0.45,
             operation="direct_reels_motion",
             brief_id=brief.get("id"),
         )
-        if not isinstance(batch, MotionDirectionBatch):
+        if not isinstance(batch, ReelsDirectionBatch):
             return payload
     except Exception:  # noqa: BLE001
         return payload
 
-    patches_by_idx = {
-        p.index: p.motion_canvas.model_dump()
-        for p in batch.scenes
-        if p.use_generative and p.motion_canvas and len(p.motion_canvas.nodes) >= 2
-    }
+    patches_by_idx = {p.index: p for p in batch.scenes}
     if not patches_by_idx:
         return payload
 
-    for sc in scenes:
-        if not isinstance(sc, dict):
+    for idx, sc in enumerate(scenes):
+        if idx >= last_idx or not isinstance(sc, dict):
             continue
-        sc_idx = sc.get("index")
-        if sc_idx in patches_by_idx:
-            sc["visual_component"] = "GenerativeMotion"
-            sc["motion_canvas"] = sanitize_and_layout_motion_canvas(patches_by_idx[sc_idx], sc)
+        if scene_has_preserved_media(sc):
+            continue
+        patch = patches_by_idx.get(sc.get("index"))
+        if patch is None:
+            continue
+        spec_cls = ACT_SPEC_BY_TYPE.get(patch.act_type)
+        if spec_cls is None:
+            continue
+        try:
+            validated_payload = spec_cls.model_validate(patch.act_payload or {}).model_dump()
+        except Exception:  # noqa: BLE001
+            validated_payload = spec_cls().model_dump()
+
+        spoken = " ".join(
+            str(seg.get("display_text") or "")
+            for seg in (sc.get("spoken_segments") or [])
+            if isinstance(seg, dict)
+        ).strip()
+        sc["act_type"] = patch.act_type
+        sc["visual_component"] = patch.act_type
+        sc["act_payload"] = validated_payload
+        sc["action_word"] = sanitize_action_word(patch.action_word, spoken, fallback_pick=True)
+        sc["sfx_cue"] = patch.sfx_cue
+        sc["sfx"] = patch.sfx_cue
 
     return payload

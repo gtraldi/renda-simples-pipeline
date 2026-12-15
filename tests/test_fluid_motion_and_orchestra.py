@@ -207,13 +207,25 @@ def test_motion_qa_routes_multi_image_and_upgrades_motion_graphics() -> None:
                 "visual_data": {"nominal_label": "Fábricas", "nominal_value": "Ativo físico", "real_label": "Liderança", "real_value": "Visão técnica"},
                 "spoken_segments": [{"display_text": "O valor está no capital intelectual.", "spoken_text": "O valor está no capital intelectual."}],
             },
+            {
+                "index": 4,
+                "tag": "04 // FECHAMENTO",
+                "headline": "O que pesa mais na sua análise?",
+                "visual_component": "HeroThesisBoard",
+                "media_images": [],
+                "spoken_segments": [{"display_text": "Segue a Renda Simples para acompanhar.", "spoken_text": "Segue a Renda Simples para acompanhar."}],
+            },
         ],
     }
-    fixed, _ = audit_and_autofix_reels_payload(payload)
-    assert fixed["scenes"][0]["visual_component"] == "MultiImageGrid"
+    fixed, report = audit_and_autofix_reels_payload(payload)
+    assert fixed["reel_preset"] == "motion_explainer"
+    assert fixed["direction_mode"] == "motion_explainer"
+    assert fixed["scenes"][0]["act_type"] == "MultiImageGrid"
     assert len(fixed["scenes"][0]["media_images"]) == 3
-    assert fixed["scenes"][1]["visual_component"] != "HeroThesisBoard"
-    assert fixed["scenes"][2]["visual_component"] == "AnimatedVersusDuel"
+    assert fixed["scenes"][1]["act_type"] != fixed["scenes"][0]["act_type"]
+    assert fixed["scenes"][2]["act_type"] == "BreakingDataChart"
+    assert fixed["scenes"][3]["act_type"] == "ClosingCTA"
+    assert report["has_closing_cta"] is True
 
 
 def test_media_finder_blocks_abstract_queries_and_junk_candidates() -> None:
@@ -240,39 +252,59 @@ def test_audio_cache_key_changes_when_voice_pace_changes() -> None:
     assert k1 != k2
 
 
-def test_generative_motion_canvas_sanitizer_enforces_tokens_svg_safety_and_anti_collision() -> None:
-    from src.render.motion_qa import sanitize_and_layout_motion_canvas, sanitize_svg_path_d
-    from src.script.motion_director import direct_generative_reels_scenes
+def test_typed_motion_director_preserves_media_in_editorial_news() -> None:
+    from src.script.motion_director import ReelsDirectionBatch, SceneActDirection, direct_reels_scenes
 
-    assert sanitize_svg_path_d("M 10 10 L 90 90 Z") == "M 10 10 L 90 90 Z"
-    assert sanitize_svg_path_d("<script>alert(1)</script>") is None
-
-    # Overlapping nodes at (50, 50) + 3 lime_focus nodes violating 80/15/5 rule
-    raw_canvas = {
-        "metaphor": "Teste anti-colisão",
-        "nodes": [
-            {"id": "a", "kind": "card", "x": 50, "y": 50, "w": 40, "title": "A", "accent_role": "lime_focus"},
-            {"id": "b", "kind": "card", "x": 50, "y": 50, "w": 40, "title": "B", "accent_role": "lime_focus"},
-            {"id": "c", "kind": "metric", "x": 52, "y": 50, "w": 36, "title": "C", "accent_role": "lime_focus"},
+    payload = {
+        "topic": "Teste Diretor",
+        "reel_preset": "editorial_news",
+        "scenes": [
+            {
+                "index": 1,
+                "tag": "01 // FOTO",
+                "headline": "Foto única preservada",
+                "act_type": "FullBleedEditorial",
+                "media_images": [{"url": "/media/photo.jpg", "media_type": "photo"}],
+                "spoken_segments": [{"display_text": "Essa foto mostra o fato principal.", "spoken_text": "Essa foto mostra o fato principal."}],
+            },
+            {
+                "index": 2,
+                "tag": "02 // CONCEITO",
+                "headline": "Causa e efeito no mercado",
+                "act_type": "KineticContrast",
+                "media_images": [],
+                "spoken_segments": [{"display_text": "Um fator empurra toda a cadeia produtiva.", "spoken_text": "Um fator empurra toda a cadeia produtiva."}],
+            },
+            {
+                "index": 3,
+                "tag": "03 // FECHAMENTO",
+                "headline": "O que você acha?",
+                "act_type": "ClosingCTA",
+                "media_images": [],
+                "spoken_segments": [{"display_text": "Segue a Renda Simples.", "spoken_text": "Segue a Renda Simples."}],
+            },
         ],
-        "connectors": [{"from_id": "a", "to_id": "b"}, {"from_id": "a", "to_id": "missing"}],
     }
-    clean = sanitize_and_layout_motion_canvas(raw_canvas, {"media_images": []})
-    # Max 2 lime_focus nodes enforced (80/15/5 brand rule)
-    assert sum(1 for n in clean["nodes"] if n["accent_role"] == "lime_focus") <= 2
-    # Invalid connector dropped
-    assert len(clean["connectors"]) == 1
-    # Repulsion pushed overlapping nodes apart
-    n0, n1 = clean["nodes"][0], clean["nodes"][1]
-    assert abs(n0["x"] - n1["x"]) > 4.0 or abs(n0["y"] - n1["y"]) > 4.0
+    assert direct_reels_scenes(payload, {"topic": "Teste"}, llm_client=None, allow_ai=False) == payload
 
-    # Zero FONT_MONO inside GenerativeMotionStage.tsx
-    gen_src = (PROJECT_ROOT / "remotion" / "src" / "components" / "GenerativeMotionStage.tsx").read_text(encoding="utf-8")
-    assert "FONT_MONO" not in gen_src
+    class _DirectorStub:
+        def chat_json(self, **_kwargs: Any) -> ReelsDirectionBatch:
+            # Deliberately try to overwrite scene 1 (with media) and scene 3 (ClosingCTA), plus valid scene 2
+            return ReelsDirectionBatch(
+                scenes=[
+                    SceneActDirection(index=1, act_type="DominoChain", action_word="foto", sfx_cue="pop", act_payload={"blocks": ["A", "B"]}),
+                    SceneActDirection(index=2, act_type="DominoChain", action_word="cadeia", sfx_cue="pop", act_payload={"blocks": ["Gatilho", "Custo", "Preço"], "impact_label": "Pressão"}),
+                    SceneActDirection(index=3, act_type="DominoChain", action_word="Renda", sfx_cue="pop", act_payload={"blocks": ["X", "Y"]}),
+                ]
+            )
 
-    # Graceful no-op in mock mode
-    payload = {"direction_mode": "motion_graphics", "scenes": [{"index": 1, "headline": "Teste"}]}
-    assert direct_generative_reels_scenes(payload, {"topic": "Teste"}, llm_client=None, allow_ai=False) == payload
+    directed = direct_reels_scenes(payload, {"id": 1, "topic": "Teste"}, llm_client=_DirectorStub(), allow_ai=True)
+    # Scene 1 (single photo) and Scene 3 (ClosingCTA) must NEVER be overwritten
+    assert directed["scenes"][0]["act_type"] == "FullBleedEditorial"
+    assert directed["scenes"][1]["act_type"] == "DominoChain"
+    # "cadeia" is in last 2 words ("cadeia produtiva"), so sanitize_action_word moves it earlier
+    assert directed["scenes"][1]["action_word"] not in ("cadeia", "produtiva")
+    assert directed["scenes"][2]["act_type"] == "ClosingCTA"
 
 
 def test_orchestra_routes_refinements_and_slide_edits_to_deepseek(monkeypatch: Any) -> None:
@@ -296,7 +328,6 @@ def test_orchestra_routes_refinements_and_slide_edits_to_deepseek(monkeypatch: A
 
 
 def test_d25_refinements_zero_crop_pace_phonetic_sync_and_layout_rotation() -> None:
-    from src.render.motion_qa import sanitize_and_layout_motion_canvas
     from src.script.schemas import MediaImageItem
 
     # 1. Zoom out (< 1.0) allowed for zero-crop resizing & default voice_pace == 1.0
@@ -308,7 +339,8 @@ def test_d25_refinements_zero_crop_pace_phonetic_sync_and_layout_rotation() -> N
             index=i,
             tag=f"0{i}",
             headline=f"Cena {i}",
-            visual_component="HeroThesisBoard",
+            act_type="ClosingCTA" if i == 5 else "KineticContrast",
+            action_word="inteligência" if i == 1 else None,
             spoken_segments=[SpokenSegment(display_text="A inteligência artificial muda o mercado.", spoken_text="A inteligência artificial muda o mercado.")],
         )
         for i in range(1, 6)
@@ -316,14 +348,17 @@ def test_d25_refinements_zero_crop_pace_phonetic_sync_and_layout_rotation() -> N
     script = ReelsScript(topic="Teste Pace", scenes=dummy_scenes, instagram_caption="Educativo.")
     assert script.voice_pace == 1.0
 
-    # 2. Phonetic weighting gives longer duration to "inteligência" than "A"
+    # 2. Phonetic weighting gives longer duration to "inteligência" than "A" & action_frame fallback at 45%
     al = voice_engine.align_display_to_audio(script, spoken_timings=[], total_audio_duration_s=20.0)
     first_scene_words = [w for w in al["display_words"] if w["scene_index"] == 1]
     w_a = next(w for w in first_scene_words if w["word"] == "A")
     w_int = next(w for w in first_scene_words if w["word"] == "inteligência")
     assert (w_int["end_s"] - w_int["start_s"]) > (w_a["end_s"] - w_a["start_s"]) * 2.0
+    sc2_timing = al["scenes"][1]
+    dur2 = sc2_timing["end_frame"] - sc2_timing["start_frame"]
+    assert sc2_timing["action_frame"] == int(round(dur2 * 0.45))
 
-    # 3. 1-image MultiImageGrid screenshot auto-converts to GuidedEvidenceTour + consecutive GenerativeMotion layouts rotate
+    # 3. 1-image MultiImageGrid screenshot auto-converts to EvidenceSpotlight + consecutive acts never repeat
     payload = {
         "direction_mode": "explainer_editorial",
         "scenes": [
@@ -341,59 +376,37 @@ def test_d25_refinements_zero_crop_pace_phonetic_sync_and_layout_rotation() -> N
                 "headline": "Primeiro mapa",
                 "visual_component": "GenerativeMotion",
                 "media_images": [],
-                "spoken_segments": [{"display_text": "O executivo sustenta a tese.", "spoken_text": "O executivo sustenta a tese."}],
+                "spoken_segments": [{"display_text": "O executivo sustenta a tese de longo prazo.", "spoken_text": "O executivo sustenta a tese de longo prazo."}],
                 "motion_canvas": {
                     "scene_layout": "connected_canvas",
-                    "nodes": [
-                        {"id": "n1", "kind": "card", "x": 30, "y": 50, "w": 36, "title": "Base", "trigger_word": "executivo"},
-                        {"id": "n2", "kind": "metric", "x": 62, "y": 50, "w": 36, "title": "Peso", "value": "85%", "trigger_word": "tese"},
-                    ],
-                    "connectors": [{"from_id": "n1", "to_id": "n2", "label": "Gargalo"}],
+                    "nodes": [{"id": "n1", "kind": "card", "x": 30, "y": 50, "w": 36, "title": "Base"}],
                 },
             },
             {
                 "index": 3,
                 "tag": "03 // ESCALA",
                 "headline": "Segundo mapa",
-                "visual_component": "GenerativeMotion",
+                "visual_component": "DominoChain",
                 "media_images": [],
-                "spoken_segments": [{"display_text": "Agora veja o contraste real.", "spoken_text": "Agora veja o contraste real."}],
-                "motion_canvas": {
-                    "scene_layout": "connected_canvas",
-                    "nodes": [
-                        {"id": "n1", "kind": "gauge", "x": 30, "y": 50, "w": 36, "title": "Apoio", "gauge_pct": 88, "trigger_word": "agora"},
-                        {"id": "n2", "kind": "card", "x": 70, "y": 50, "w": 36, "title": "Mercado"},
-                    ],
-                    "connectors": [],
-                },
+                "spoken_segments": [{"display_text": "Agora veja o contraste real sem inventar números.", "spoken_text": "Agora veja o contraste real sem inventar números."}],
+            },
+            {
+                "index": 4,
+                "tag": "04 // FECHAMENTO",
+                "headline": "Comente abaixo",
+                "act_type": "ClosingCTA",
+                "media_images": [],
+                "spoken_segments": [{"display_text": "Segue a Renda Simples.", "spoken_text": "Segue a Renda Simples."}],
             },
         ],
     }
-    fixed, _ = audit_and_autofix_reels_payload(payload)
-    assert fixed["scenes"][0]["visual_component"] == "GuidedEvidenceTour"
-    # Node 0 trigger_word forced to None (instant frame-0 anchor), and short-gap connector label dropped
-    mc2 = fixed["scenes"][1]["motion_canvas"]
-    assert mc2["nodes"][0]["trigger_word"] is None
-    assert mc2["connectors"][0]["label"] is None
-    # Consecutive GenerativeMotion scenes must NOT repeat scene_layout
-    mc3 = fixed["scenes"][2]["motion_canvas"]
-    assert mc3["scene_layout"] != mc2["scene_layout"]
-    assert mc3["scene_layout"] == "radial_gauge"
-    # Direct sanitizer check on last-word trigger stripping
-    sc_direct = {"spoken_segments": [{"spoken_text": "A decisão final gera paralisia."}], "media_images": []}
-    san = sanitize_and_layout_motion_canvas(
-        {
-            "scene_layout": "connected_canvas",
-            "nodes": [
-                {"id": "a", "x": 25, "y": 50, "w": 32, "trigger_word": "decisão"},
-                {"id": "b", "x": 75, "y": 50, "w": 32, "trigger_word": "paralisia"},
-            ],
-            "connectors": [],
-        },
-        sc_direct,
-    )
-    assert san["nodes"][0]["trigger_word"] is None
-    assert san["nodes"][1]["trigger_word"] is None
+    fixed, report = audit_and_autofix_reels_payload(payload)
+    assert fixed["reel_preset"] == "editorial_news"
+    assert fixed["scenes"][0]["act_type"] == "EvidenceSpotlight"
+    assert "motion_canvas" not in fixed["scenes"][1]
+    assert fixed["scenes"][1]["act_type"] != fixed["scenes"][2]["act_type"]
+    assert fixed["scenes"][3]["act_type"] == "ClosingCTA"
+    assert report["has_closing_cta"] is True
 
 
 def test_zero_mono_globally_pure_video_reels_and_transcribe_word_sync(tmp_path: Path) -> None:
@@ -450,11 +463,12 @@ def test_zero_mono_globally_pure_video_reels_and_transcribe_word_sync(tmp_path: 
         for i in range(1, 6)
     ]
     script = ReelsScript(topic="CDB vs Poupança", scenes=scenes, instagram_caption="Educativo.")
-    assert script.direction_mode == "adaptive_director"
+    assert script.reel_preset == "motion_explainer"
+    assert script.direction_mode == "motion_explainer"
 
     # 3. Exponential curve honesty & no invented 0%->100% timeline counter
     qa_payload = {
-        "direction_mode": "adaptive_director",
+        "direction_mode": "motion_explainer",
         "scenes": [
             {
                 "index": 1,
@@ -479,13 +493,26 @@ def test_zero_mono_globally_pure_video_reels_and_transcribe_word_sync(tmp_path: 
                 "visual_data": {"start_value": 0, "end_value": 100, "suffix": "%"},
                 "spoken_segments": [{"display_text": "Veja como funciona a liquidez diária.", "spoken_text": "Veja como funciona a liquidez diária."}],
             },
+            {
+                "index": 3,
+                "tag": "03",
+                "headline": "Painel de risco",
+                "act_type": "TerminalRiskPanel",
+                "act_payload": {
+                    "panel_title": "RISCO",
+                    "rows": [{"label": "Volatilidade", "status": "85%", "severity": "danger_rose"}],
+                    "intensity_label": "90%",
+                },
+                "spoken_segments": [{"display_text": "A volatilidade afeta o preço no curto prazo.", "spoken_text": "A volatilidade afeta o preço no curto prazo."}],
+            },
         ],
     }
     fixed, _ = audit_and_autofix_reels_payload(qa_payload)
     pts = [p["value"] for p in fixed["scenes"][0]["visual_data"]["points"]]
     assert (pts[2] - pts[1]) > (pts[1] - pts[0]) * 1.15
     assert (pts[3] - pts[2]) > (pts[2] - pts[1]) * 1.15
-    assert fixed["scenes"][1]["visual_component"] == "MechanismFlow"
+    # Invented % in TerminalRiskPanel replaced by qualitative scale & last scene forced to ClosingCTA
+    assert fixed["scenes"][2]["act_type"] == "ClosingCTA"
 
     # 4. Pure-video Reels export returns images: [] even if legacy scene_previews exist
     reels_dir = tmp_path / "exports" / "demo" / "reels"

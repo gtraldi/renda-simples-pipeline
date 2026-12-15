@@ -125,6 +125,7 @@ class CreateDeliverableRequest(_AiProviderRequest):
     visual_style: Optional[str] = None
     caption_style: Optional[str] = None
     direction_mode: Optional[str] = None
+    reel_preset: Optional[str] = None
 
 
 class UpdateDeliverableRequest(BaseModel):
@@ -682,6 +683,7 @@ def create_app(db_path: Path | str | None = None) -> FastAPI:
                 visual_style=body.visual_style,
                 caption_style=body.caption_style,
                 direction_mode=body.direction_mode,
+                reel_preset=body.reel_preset,
                 db=db,
                 media_dir=MEDIA_DIR,
             )
