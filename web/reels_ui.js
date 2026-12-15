@@ -414,6 +414,12 @@ export function renderReelsEditor(payload, deps) {
       );
     });
 
+    const aiAdj = buildAiItemAdjuster
+      ? buildAiItemAdjuster(scene.index, (updated) => {
+          if (selectDeliverable && updated) selectDeliverable(updated);
+        })
+      : null;
+
     const card = el("article", { className: "item-card" }, [
       el("div", { className: "item-card-head" }, [
         el("div", { style: "display:flex;align-items:center;gap:8px;flex-wrap:wrap;" }, [
@@ -498,14 +504,8 @@ export function renderReelsEditor(payload, deps) {
               ),
             ]),
           ]),
-          buildAiItemAdjuster
-            ? buildAiItemAdjuster(scene.index, "Ex.: deixe a fala mais direta ou mude a representação visual", async () => {
-                if (saveWorkingPayload) await saveWorkingPayload(false);
-                if (selectDeliverable && state.activeDeliverable) {
-                  await selectDeliverable(state.activeDeliverable.id);
-                }
-              })
-            : null,
+          aiAdj ? el("div", { className: "item-actions", style: "margin-top:0.5rem;" }, [aiAdj.toggleBtn]) : null,
+          aiAdj ? aiAdj.wrapper : null,
         ]),
       ]),
     ]);

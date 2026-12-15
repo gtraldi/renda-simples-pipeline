@@ -298,3 +298,91 @@ def test_api_monitor_classifies_429_and_fail_fast_voice_engine(tmp_path: Path, m
     reels_js = (Path(__file__).resolve().parents[1] / "web" / "reels_ui.js").read_text(encoding="utf-8")
     assert "05-logo-principal-light-theme.png" not in reels_js
     assert "06-logo-principal-dark-theme.png" not in reels_js
+
+
+def test_reels_ui_module_renders_editor_and_step2_with_strict_append_child() -> None:
+    import subprocess
+
+    script = r"""
+class FakeNode {
+  constructor(tag) {
+    this.tagName = tag;
+    this.children = [];
+    this.attrs = {};
+    this.dataset = {};
+    this.className = "";
+    this.textContent = "";
+    this.listeners = {};
+  }
+  setAttribute(k, v) { this.attrs[k] = v; }
+  getAttribute(k) { return this.attrs[k] ?? null; }
+  addEventListener(ev, fn) { this.listeners[ev] = fn; }
+  appendChild(child) {
+    if (!(child instanceof FakeNode)) {
+      throw new TypeError("Argument 1 ('node') to Node.appendChild must be an instance of Node");
+    }
+    this.children.push(child);
+    return child;
+  }
+  replaceChildren(...nodes) {
+    this.children = [];
+    for (const n of nodes) this.appendChild(n);
+  }
+  querySelectorAll() { return []; }
+}
+
+const editorHost = new FakeNode("div");
+const step2Host = new FakeNode("div");
+const guideHost = new FakeNode("div");
+
+globalThis.document = {
+  createElement: (tag) => new FakeNode(tag),
+  createTextNode: (txt) => {
+    const n = new FakeNode("#text");
+    n.textContent = String(txt);
+    return n;
+  },
+  getElementById: (id) => (id === "editor-container" ? editorHost : new FakeNode("div")),
+};
+
+const mod = await import("./web/reels_ui.js");
+mod.renderReelsStep2Options(step2Host, {}, { openVoiceLab: () => {} });
+mod.populateReelsGuidePanel(guideHost);
+mod.renderReelsEditor(
+  {
+    topic: "CDB 100% CDI vs Poupança",
+    direction_mode: "adaptive_director",
+    caption_mode: "progressive_clean",
+    bgm_track: "editorial_pulse",
+    voice_pace: 1.0,
+    scenes: [
+      {
+        index: 1,
+        tag: "01 // GANCHO",
+        headline: "Quanto rende o CDB",
+        highlight_value: "11,26%",
+        visual_component: "KineticBeat",
+        transition: "contrast_flip",
+        surface_theme: "dark",
+        sfx: "whoosh",
+        spoken_segments: [{ display_text: "O CDB rende mais.", spoken_text: "O CDB rende mais." }],
+      },
+    ],
+    instagram_caption: "Educativo.",
+  },
+  {
+    state: { activeDeliverable: { id: 1, cost_summary: { total_usd: 0.01 } } },
+    buildAiItemAdjuster: () => ({ toggleBtn: new FakeNode("button"), wrapper: new FakeNode("div") }),
+    saveWorkingPayload: async () => {},
+    selectDeliverable: () => {},
+    showStatus: () => {},
+    openVoiceLab: () => {},
+  },
+);
+if (editorHost.children.length < 3) throw new Error("Expected global card + scene card + caption card");
+console.log("STRICT_DOM_OK");
+"""
+    root = Path(__file__).resolve().parents[1]
+    res = subprocess.run(["node", "--input-type=module", "-e", script], cwd=root, capture_output=True, text=True, check=False)
+    assert res.returncode == 0, f"STDOUT: {res.stdout}\nSTDERR: {res.stderr}"
+    assert "STRICT_DOM_OK" in res.stdout
