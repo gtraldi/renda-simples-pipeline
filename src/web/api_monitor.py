@@ -12,7 +12,6 @@ SERVICE_LABELS: dict[str, str] = {
     "gemini_text": "Roteiros (Gemini)",
     "gemini_tts": "Voz (Gemini)",
     "deepseek": "Roteiros (DeepSeek)",
-    "claude": "Roteiros e Motion (Claude)",
     "remotion": "Geração de Vídeo",
 }
 

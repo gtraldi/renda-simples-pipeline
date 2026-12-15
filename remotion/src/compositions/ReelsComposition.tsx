@@ -24,7 +24,7 @@ import {
 import {
   CameraRigLayer,
   FluidEditorialSurface,
-} from "../components/FluidCameraWorld";
+} from "../components/reels/primitives/FluidCameraWorld";
 import { GenerativeMotionStage } from "../components/GenerativeMotionStage";
 import {
   AnimatedNodeNetworkVisual,

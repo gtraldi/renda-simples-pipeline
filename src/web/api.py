@@ -8,13 +8,13 @@ import threading
 import time
 import uuid
 from pathlib import Path
-from typing import Any, Literal, Optional
+from typing import Annotated, Any, Literal, Optional
 
 from dotenv import load_dotenv
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, BeforeValidator, Field, ValidationError, model_validator
 
 from src.brand.playbook_store import load_carousel_models, load_visual_system
 from src.brand.seed_references import (
@@ -49,7 +49,6 @@ from src.render.motion_qa import audit_and_autofix_reels_payload
 from src.render.remotion_runner import EXPORTS_DIR, MEDIA_DIR, make_export_dir, render_carousel, render_radar, render_reels
 from src.script.ai_orchestrator import OrchestratedAIClient
 from src.script.brief_enricher import enrich_brief, refine_brief_proposal
-from src.script.claude_client import ClaudeClient
 from src.script.deepseek_client import DeepSeekClient
 from src.script.gemini_client import GeminiClient
 from src.script.schemas import CarouselDeck, MediaType, RadarPost, ReelsScript
@@ -70,10 +69,33 @@ ASSETS_DIR = PROJECT_ROOT / "assets"
 CONFIG_DIR = PROJECT_ROOT / "config"
 
 
-AiProvider = Literal["orchestra", "mock", "gemini", "deepseek", "claude"]
+def _normalize_ai_provider(value: Any) -> Optional[str]:
+    if value is None:
+        return None
+    raw = str(value).strip().lower()
+    if not raw:
+        return None
+    if raw == "claude":
+        return "auto"
+    return raw
 
 
-class CreateBriefRequest(BaseModel):
+AiProvider = Annotated[
+    Literal["auto", "orchestra", "mock", "gemini", "deepseek"],
+    BeforeValidator(_normalize_ai_provider),
+]
+
+
+class _AiProviderRequest(BaseModel):
+    @model_validator(mode="before")
+    @classmethod
+    def _coerce_legacy_provider(cls, data: Any) -> Any:
+        if isinstance(data, dict) and data.get("ai_provider") is None and "provider" in data:
+            return {**data, "ai_provider": data.get("provider")}
+        return data
+
+
+class CreateBriefRequest(_AiProviderRequest):
     topic: str = Field(min_length=3, max_length=500)
     amount: Optional[float] = Field(default=None, gt=0)
     monthly: float = Field(default=0.0, ge=0)
@@ -95,7 +117,7 @@ class ApproveBriefRequest(BaseModel):
     notes: Optional[str] = None
 
 
-class CreateDeliverableRequest(BaseModel):
+class CreateDeliverableRequest(_AiProviderRequest):
     brief_id: int
     format: Literal["carrossel", "radar", "reels"]
     use_deepseek: bool = False
@@ -109,7 +131,7 @@ class UpdateDeliverableRequest(BaseModel):
     payload: dict[str, Any]
 
 
-class EditItemRequest(BaseModel):
+class EditItemRequest(_AiProviderRequest):
     index: int = Field(ge=1)
     instruction: str = Field(min_length=2, max_length=500)
     use_deepseek: bool = False
@@ -229,7 +251,7 @@ def _build_generation_brief_context(
     }
 
 
-class RefineInstructionRequest(BaseModel):
+class RefineInstructionRequest(_AiProviderRequest):
     instruction: str = Field(min_length=3, max_length=600)
     use_deepseek: bool = False
     ai_provider: Optional[AiProvider] = None
@@ -240,16 +262,17 @@ def _resolve_ai_client(
     use_deepseek: bool,
     db: PipelineDatabase,
 ) -> tuple[Any, bool]:
-    chosen = ai_provider or ("deepseek" if use_deepseek else "mock")
-    if chosen == "orchestra":
+    raw = str(ai_provider).strip().lower() if ai_provider else ""
+    if raw == "claude":
+        raw = "auto"
+    chosen = raw or ("deepseek" if use_deepseek else "mock")
+    if chosen in ("auto", "orchestra"):
         orch = OrchestratedAIClient(db=db)
         return (orch, False) if orch.is_configured() else (DeepSeekClient(db=db), True)
     if chosen == "gemini":
         return GeminiClient(db=db), False
     if chosen == "deepseek":
         return DeepSeekClient(db=db), False
-    if chosen == "claude":
-        return ClaudeClient(db=db), False
     return DeepSeekClient(db=db), True
 
 
@@ -459,8 +482,7 @@ def create_app(db_path: Path | str | None = None) -> FastAPI:
         props_data = json.loads((ASSETS_DIR / "props" / "catalog.json").read_text(encoding="utf-8"))
         gemini_ok = GeminiClient().is_configured()
         deepseek_ok = DeepSeekClient().is_configured()
-        claude_ok = ClaudeClient().is_configured()
-        orchestra_ok = gemini_ok or deepseek_ok or claude_ok
+        orchestra_ok = gemini_ok or deepseek_ok
         return {
             "brand": brand_data["brand"],
             "palette": brand_data["palette"],
@@ -470,7 +492,7 @@ def create_app(db_path: Path | str | None = None) -> FastAPI:
             "costs": db.get_cost_summary(),
             "gemini_configured": gemini_ok,
             "deepseek_configured": deepseek_ok,
-            "claude_configured": claude_ok,
+            "claude_configured": False,
             "orchestra_configured": orchestra_ok,
             "default_ai_provider": "orchestra" if orchestra_ok else "mock",
             "system_health": get_health_snapshot(db=db),
@@ -1072,16 +1094,6 @@ def create_app(db_path: Path | str | None = None) -> FastAPI:
             source_deliverable_id=src_id,
         )
         return {"reference": ref}
-
-    @app.post("/api/reels/broll-quote")
-    def quote_reels_broll(body: dict[str, Any]) -> dict[str, Any]:
-        from src.data.higgsfield_broll import estimate_broll_quote
-
-        return estimate_broll_quote(
-            scenes=body.get("scenes") or [],
-            topic=str(body.get("topic") or ""),
-            stills_first=bool(body.get("stills_first", True)),
-        )
 
     @app.delete("/api/references/{ref_id}")
     def remove_editorial_reference(ref_id: int) -> dict[str, bool]:

@@ -1,16 +1,16 @@
 import React from "react";
 import { Img, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import { evolvePath } from "@remotion/paths";
-import { RichText, resolveMediaSrc } from "./DynamicVisuals";
+import { RichText, cleanMediaCaption, resolveMediaSrc } from "./DynamicVisuals";
 import {
   HighlightSweep,
   SmartReelsMediaFrame,
   SmartZeroCropImage,
-  cleanMediaCaption,
+  formatPtNumber,
   resolveWordTriggerFrame,
   useStepActivationSprings,
   useSubBeatIndex,
-} from "./FluidCameraWorld";
+} from "./reels/primitives/FluidCameraWorld";
 import {
   DisplayWordTiming,
   FONT_DISPLAY,
@@ -26,13 +26,6 @@ import {
 interface LinePoint {
   label: string;
   value: number;
-}
-
-function formatPtNumber(value: number, decimals = 0): string {
-  const fixed = value.toFixed(decimals);
-  const [intPart, decPart] = fixed.split(".");
-  const grouped = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
-  return decPart !== undefined ? `${grouped},${decPart}` : grouped;
 }
 
 /** Fritsch-Carlson Monotone Cubic Hermite spline: honest upward acceleration without flat S-curve shelves. */

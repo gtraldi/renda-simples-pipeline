@@ -1,7 +1,8 @@
 import React from "react";
 import { interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import { evolvePath, getPointAtLength, getLength } from "@remotion/paths";
-import { HighlightSweep, SmartZeroCropImage, cleanMediaCaption, resolveWordTriggerFrame } from "./FluidCameraWorld";
+import { cleanMediaCaption } from "./DynamicVisuals";
+import { HighlightSweep, SmartZeroCropImage, formatPtNumber, resolveWordTriggerFrame } from "./reels/primitives/FluidCameraWorld";
 import {
   DisplayWordTiming,
   FONT_DISPLAY,
@@ -97,13 +98,6 @@ function resolveAccentTokens(role: GenerativeAccentRole | undefined, darkSurface
     pillInk: darkSurface ? PALETTE.white : PALETTE.carbon,
     glow: darkSurface ? "0 18px 42px rgba(0, 0, 0, 0.42)" : "0 14px 32px rgba(7, 13, 23, 0.09)",
   };
-}
-
-function formatPtMetric(val: number, decimals = 0): string {
-  const fixed = val.toFixed(decimals);
-  const [iPart, dPart] = fixed.split(".");
-  const grouped = iPart.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
-  return dPart !== undefined ? `${grouped},${dPart}` : grouped;
 }
 
 const BrandVectorGlyph: React.FC<{
@@ -266,7 +260,7 @@ function renderNodeMetricText(node: GenerativeNodeData, enter: number): string {
     const toV = Number(node.count_to);
     const dec = Number.isInteger(fromV) && Number.isInteger(toV) ? 0 : 1;
     const cur = fromV + (toV - fromV) * easeOutExpo(enter);
-    return `${node.prefix || ""}${formatPtMetric(cur, dec)}${node.suffix || ""}`;
+    return `${node.prefix || ""}${formatPtNumber(cur, dec)}${node.suffix || ""}`;
   }
   return node.value || "";
 }
@@ -1169,7 +1163,7 @@ export const GenerativeMotionStage: React.FC<{
           const toV = Number(node.count_to);
           const dec = Number.isInteger(fromV) && Number.isInteger(toV) ? 0 : 1;
           const cur = fromV + (toV - fromV) * easeOutExpo(enter);
-          renderedValue = `${node.prefix || ""}${formatPtMetric(cur, dec)}${node.suffix || ""}`;
+          renderedValue = `${node.prefix || ""}${formatPtNumber(cur, dec)}${node.suffix || ""}`;
         }
 
         return (

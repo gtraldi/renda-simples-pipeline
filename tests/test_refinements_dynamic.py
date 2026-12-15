@@ -405,10 +405,10 @@ def test_audit_fixes_and_prop_transparency():
     assert _trim_words("Receita recorrente, margens operacionais e geração de caixa", 5) == "Receita recorrente, margens operacionais."
     assert _trim_words("Alocação de capital, dívida e retorno ao acionista", 5) == "Alocação de capital, dívida."
 
-    # 5. Remotion prop containment + dark cover shadow
+    # 5. Remotion dead prop components removed + dark cover shadow containment
     brand_shell = (ROOT / "remotion" / "src" / "components" / "BrandShell.tsx").read_text(encoding="utf-8")
     slide_comp = (ROOT / "remotion" / "src" / "compositions" / "CarouselSlideComposition.tsx").read_text(encoding="utf-8")
-    assert 'maxWidth: "100%"' in brand_shell and 'maxHeight: "100%"' in brand_shell
+    assert "PropArtwork" not in brand_shell and "AnimatedCurvedArrow" not in brand_shell
     assert 'overflow: "hidden"' in slide_comp
 
     # 6. Prop PNG transparency check + assets/props <-> remotion/public/props byte parity

@@ -9,7 +9,6 @@ from src.data.media_finder import _is_concrete_visual_query, _is_relevant_web_ca
 from src.editor import voice_engine
 from src.render.motion_qa import audit_and_autofix_reels_payload
 from src.script.ai_orchestrator import OrchestratedAIClient
-from src.script.claude_client import ClaudeClient
 from src.script.schemas import ReelsScene, ReelsScript, SpokenSegment
 
 
@@ -41,8 +40,7 @@ def test_orchestra_prioritizes_deepseek_writer_and_gemini_brief_with_fallback(mo
     monkeypatch.setenv("PREFER_DEEPSEEK_WRITER", "1")
     gem = _StubClient(configured=True, should_fail=False)
     ds = _StubClient(configured=True, should_fail=False)
-    cl = _StubClient(configured=False)
-    orch = OrchestratedAIClient(gemini=gem, deepseek=ds, claude=cl)
+    orch = OrchestratedAIClient(gemini=gem, deepseek=ds)
 
     # Brief & QA stay on Gemini 3.8 Flash
     res_brief = orch.chat_json(system_prompt="sys", user_prompt="usr", schema_model=_DummyOut, operation="enrich_brief")
@@ -59,26 +57,11 @@ def test_orchestra_prioritizes_deepseek_writer_and_gemini_brief_with_fallback(mo
     # When DeepSeek fails, Orchestra seamlessly falls back to Gemini
     ds_fail = _StubClient(configured=True, should_fail=True)
     gem_ok = _StubClient(configured=True, should_fail=False)
-    orch2 = OrchestratedAIClient(gemini=gem_ok, deepseek=ds_fail, claude=cl)
+    orch2 = OrchestratedAIClient(gemini=gem_ok, deepseek=ds_fail)
     res2 = orch2.chat_json(system_prompt="sys", user_prompt="usr", schema_model=_DummyOut, operation="write_reels")
     assert res2.ok is True
     assert orch2.last_provider_used == "gemini"
     assert gem_ok.calls == ["write_reels"]
-
-
-def test_claude_client_enables_ephemeral_prompt_caching() -> None:
-    client = ClaudeClient(api_key="sk-ant-test")
-    payload = client._build_request_payload(
-        model="claude-sonnet-4-5-20250929",
-        full_system="SYSTEM BLOCK",
-        messages=[{"role": "user", "content": "USER"}],
-        temperature=0.3,
-    )
-    assert payload["system"][0]["cache_control"] == {"type": "ephemeral"}
-    assert client._estimate_usd(
-        {"input_tokens": 1000, "cache_read_input_tokens": 9000, "output_tokens": 2000},
-        "claude-sonnet-4-5-20250929",
-    ) < 0.025
 
 
 def test_motion_qa_autofixes_blank_scenes_and_checks_flexible_duration() -> None:
@@ -297,8 +280,7 @@ def test_orchestra_routes_refinements_and_slide_edits_to_deepseek(monkeypatch: A
     monkeypatch.setenv("PREFER_DEEPSEEK_WRITER", "1")
     gem = _StubClient(configured=True, should_fail=False)
     ds = _StubClient(configured=True, should_fail=False)
-    cl = _StubClient(configured=False)
-    orch = OrchestratedAIClient(gemini=gem, deepseek=ds, claude=cl)
+    orch = OrchestratedAIClient(gemini=gem, deepseek=ds)
 
     for op in ("refine_reels", "refine_carousel", "refine_radar", "edit_carousel_slide"):
         res = orch.chat_json(system_prompt="sys", user_prompt="usr", schema_model=_DummyOut, operation=op)
@@ -416,7 +398,6 @@ def test_d25_refinements_zero_crop_pace_phonetic_sync_and_layout_rotation() -> N
 
 def test_zero_mono_globally_pure_video_reels_and_transcribe_word_sync(tmp_path: Path) -> None:
     import json
-    from src.data.higgsfield_broll import estimate_broll_quote
     from src.web.media_scoping import list_export_files
 
     # 1. Global Zero FONT_MONO / JetBrains Mono across brand config & Remotion components
@@ -428,6 +409,7 @@ def test_zero_mono_globally_pure_video_reels_and_transcribe_word_sync(tmp_path: 
         "remotion/src/components/BrandShell.tsx",
         "remotion/src/components/ReelsMotionVisuals.tsx",
         "remotion/src/components/GenerativeMotionStage.tsx",
+        "remotion/src/components/reels/primitives/FluidCameraWorld.tsx",
         "remotion/src/compositions/CarouselSlideComposition.tsx",
         "remotion/src/components/DynamicVisuals.tsx",
     ):
@@ -514,12 +496,48 @@ def test_zero_mono_globally_pure_video_reels_and_transcribe_word_sync(tmp_path: 
     assert len(listed["videos"]) == 1
     assert listed["images"] == []
 
-    # 5. Higgsfield opt-in quote-before-spend is topic-agnostic and spends 0 credits
-    quote = estimate_broll_quote(
-        [{"index": 1, "headline": "Impacto da taxa Selic no crédito", "visual_component": "MechanismFlow"}],
-        topic="Taxa Selic e crédito no Brasil",
+
+def test_legacy_claude_provider_normalizes_to_auto_without_422(tmp_path: Path, monkeypatch: Any) -> None:
+    from fastapi.testclient import TestClient
+    import src.web.api as web_api
+    from src.data.bcb_client import BcbRates
+
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
+    monkeypatch.setattr(
+        web_api,
+        "fetch_live_rates",
+        lambda: BcbRates(
+            selic_meta=13.75,
+            cdi_annual=13.65,
+            ipca_12m=4.60,
+            ipca_month=0.38,
+            poupanca_month=0.62,
+            poupanca_annual_equiv=7.70,
+            real_rate_cdi=8.65,
+            reference_dates={"selic": "13/11/2026", "cdi": "13/11/2026", "ipca12m": "10/2026", "poupancaMes": "11/2026"},
+            fetched_at="2026-11-13T12:00:00+00:00",
+        ),
     )
-    assert quote["credits_spent"] == 0.0
-    assert quote["approved_spend_required"] is True
-    assert len(quote["eligible_scenes"]) == 1
-    assert "Selic" in quote["eligible_scenes"][0]["prompt"]
+    monkeypatch.setattr(web_api, "fetch_focus_expectations", lambda: [])
+    monkeypatch.setattr(web_api, "fetch_recent_economic_headlines", lambda limit_per_feed=2: [])
+
+    client = TestClient(web_api.create_app(db_path=tmp_path / "phase1_test.db"))
+
+    r_meta = client.get("/api/meta")
+    assert r_meta.status_code == 200
+    meta = r_meta.json()
+    assert meta["claude_configured"] is False
+    assert all(svc.get("id") != "claude" for svc in meta["system_health"]["services"])
+
+    r1 = client.post(
+        "/api/briefs",
+        json={"topic": "Impacto da Selic no crédito imobiliário", "ai_provider": "claude", "force": True},
+    )
+    assert r1.status_code == 200
+
+    r2 = client.post(
+        "/api/briefs",
+        json={"topic": "Reserva de emergência no CDB diário", "provider": "claude", "force": True},
+    )
+    assert r2.status_code == 200

@@ -1,6 +1,6 @@
 import React from "react";
 import { Img, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
-import { resolveMediaBehavior, resolveMediaSrc } from "./DynamicVisuals";
+import { cleanMediaCaption, resolveMediaBehavior, resolveMediaSrc } from "../../DynamicVisuals";
 import {
   DisplayWordTiming,
   FONT_DISPLAY,
@@ -12,7 +12,7 @@ import {
   SceneTiming,
   easeInOutCubic,
   easeOutExpo,
-} from "../theme/tokens";
+} from "../../../theme/tokens";
 
 function normalizeWord(word: string): string {
   return String(word || "")
@@ -22,24 +22,11 @@ function normalizeWord(word: string): string {
     .replace(/[^a-z0-9]/g, "");
 }
 
-/** Cleans raw upload filename slugs (e.g. "garry-tan-now-compressed-285e8d...") into crisp editorial labels. */
-export function cleanMediaCaption(raw?: string | null): string {
-  let s = String(raw || "").trim();
-  if (!s) return "";
-  s = s.replace(/\.(jpe?g|png|webp|gif|svg)$/i, "");
-  s = s.replace(/^auto_[0-9a-f]{6,}_?/i, "");
-  // Strip trailing hashes & common image compression suffixes
-  s = s.replace(/[-_][0-9a-f]{8,}$/i, "");
-  s = s.replace(/[-_](?:compressed|scaled|edited|final|copy|now|min|opt|v\d+)(?=$|[-_])/gi, "");
-  s = s.replace(/[-_][0-9a-f]{6,}$/i, "");
-  if (!s.includes(" ") && /[-_]/.test(s)) {
-    s = s
-      .split(/[-_]+/)
-      .filter(Boolean)
-      .map((w) => (w.length <= 2 ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1)))
-      .join(" ");
-  }
-  return s.trim();
+export function formatPtNumber(value: number, decimals = 0): string {
+  const fixed = value.toFixed(decimals);
+  const [intPart, decPart] = fixed.split(".");
+  const grouped = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  return decPart !== undefined ? `${grouped},${decPart}` : grouped;
 }
 
 /** Resolves the exact local frame where a trigger word is spoken inside a scene (or deterministic fallback). */
@@ -66,32 +53,6 @@ export function resolveWordTriggerFrame(
     }
   }
   return Math.max(0, Math.min(maxTrigger, Math.round(safeDur * fallbackRatio)));
-}
-
-/** Returns 0..1 spring progress anchored to a spoken trigger word at 60fps. */
-export function useWordTrigger(
-  sceneWords: DisplayWordTiming[],
-  sceneStartS: number,
-  durationFrames: number,
-  triggerWord?: string | null,
-  fallbackRatio = 0.15,
-): number {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const triggerFrame = resolveWordTriggerFrame(
-    sceneWords,
-    sceneStartS,
-    fps,
-    durationFrames,
-    triggerWord,
-    fallbackRatio,
-  );
-  if (frame < triggerFrame) return 0;
-  return spring({
-    frame: frame - triggerFrame,
-    fps,
-    config: SPRING_EDITORIAL,
-  });
 }
 
 /** Computes active sub-beat index (0..count-1) guaranteeing EVERY step activates across the scene. */
@@ -467,6 +428,7 @@ export const SmartReelsMediaFrame: React.FC<{
   const naturalHeight = Math.round(920 / Math.max(0.62, Math.min(2.2, ar)));
   const frameHeight = Math.max(380, Math.min(maxHeight, naturalHeight));
   const zoom = guidedTour ? 1.0 + 0.045 * progress : 1.0 + 0.04 * progress;
+  const cleanCaption = cleanMediaCaption(image.caption);
 
   return (
     <div
@@ -494,7 +456,7 @@ export const SmartReelsMediaFrame: React.FC<{
         darkSurface={darkSurface}
         motionScale={zoom}
       />
-      {cleanMediaCaption(image.caption) ? (
+      {cleanCaption ? (
         <div
           style={{
             position: "absolute",
@@ -511,7 +473,7 @@ export const SmartReelsMediaFrame: React.FC<{
             border: `1px solid ${PALETTE.lime}`,
           }}
         >
-          {cleanMediaCaption(image.caption)}
+          {cleanCaption}
         </div>
       ) : null}
     </div>

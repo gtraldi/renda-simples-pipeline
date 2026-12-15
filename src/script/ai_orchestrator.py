@@ -6,7 +6,6 @@ from typing import Any, Optional, Type, TypeVar
 from pydantic import BaseModel
 
 from src.db.database import PipelineDatabase
-from src.script.claude_client import ClaudeClient
 from src.script.deepseek_client import DeepSeekClient
 from src.script.gemini_client import GeminiClient
 
@@ -22,22 +21,19 @@ class OrchestratedAIClient:
         db: Optional[PipelineDatabase] = None,
         gemini: Optional[GeminiClient] = None,
         deepseek: Optional[DeepSeekClient] = None,
-        claude: Optional[ClaudeClient] = None,
     ) -> None:
         self.db = db
         self.gemini = gemini or GeminiClient(db=db)
         self.deepseek = deepseek or DeepSeekClient(db=db)
-        self.claude = claude or ClaudeClient(db=db)
         self.last_provider_used: Optional[str] = None
 
     def is_configured(self) -> bool:
-        return self.gemini.is_configured() or self.deepseek.is_configured() or self.claude.is_configured()
+        return self.gemini.is_configured() or self.deepseek.is_configured()
 
     def _ordered_clients_for_operation(self, operation: str) -> list[tuple[str, Any]]:
         op = (operation or "").strip().lower()
         prefer_gemini = os.getenv("PREFER_GEMINI_PRIMARY", "1").strip() != "0"
         prefer_deepseek_writer = os.getenv("PREFER_DEEPSEEK_WRITER", "1").strip() != "0"
-        prefer_claude_reels = os.getenv("PREFER_CLAUDE_FOR_REELS", "1").strip() != "0"
         writer_ops = (
             "write_reels",
             "write_reels_hero",
@@ -52,16 +48,14 @@ class OrchestratedAIClient:
         )
 
         if op in ("enrich_brief", "brief_enricher", "refine_brief", "brief_refine", "qa_review_reels", "direct_reels_motion"):
-            order = [("gemini", self.gemini), ("deepseek", self.deepseek), ("claude", self.claude)]
-        elif op in ("write_reels", "write_reels_hero") and prefer_claude_reels and self.claude.is_configured():
-            order = [("claude", self.claude), ("deepseek", self.deepseek), ("gemini", self.gemini)]
+            order = [("gemini", self.gemini), ("deepseek", self.deepseek)]
         elif op in writer_ops and prefer_deepseek_writer and self.deepseek.is_configured():
             # DeepSeek leads engaging narrative/copywriting (~$0.006/video); Gemini 3.8 Flash as immediate fallback.
-            order = [("deepseek", self.deepseek), ("gemini", self.gemini), ("claude", self.claude)]
+            order = [("deepseek", self.deepseek), ("gemini", self.gemini)]
         elif prefer_gemini:
-            order = [("gemini", self.gemini), ("deepseek", self.deepseek), ("claude", self.claude)]
+            order = [("gemini", self.gemini), ("deepseek", self.deepseek)]
         else:
-            order = [("deepseek", self.deepseek), ("gemini", self.gemini), ("claude", self.claude)]
+            order = [("deepseek", self.deepseek), ("gemini", self.gemini)]
 
         return [(name, client) for name, client in order if client.is_configured()]
 
@@ -79,7 +73,7 @@ class OrchestratedAIClient:
         candidates = self._ordered_clients_for_operation(operation)
         if not candidates:
             raise RuntimeError(
-                "Nenhuma chave de IA configurada no .env (GEMINI_API_KEY, DEEPSEEK_API_KEY ou ANTHROPIC_API_KEY)."
+                "Nenhuma chave de IA configurada no .env (GEMINI_API_KEY ou DEEPSEEK_API_KEY)."
             )
 
         gemini_writer_model = (os.getenv("GEMINI_WRITER_MODEL") or "").strip() or None

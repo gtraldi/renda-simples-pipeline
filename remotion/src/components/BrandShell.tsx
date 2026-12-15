@@ -1,5 +1,5 @@
 import React from "react";
-import { Img, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
+import { Img, staticFile } from "remotion";
 import {
   FONT_DISPLAY,
   isDarkVisualStyle,
@@ -429,70 +429,5 @@ export const EditorialFooter: React.FC<{
         </div>
       ) : null}
     </div>
-  );
-};
-
-export const PropArtwork: React.FC<{
-  propId?: string | null;
-  height?: number;
-  animated?: boolean;
-  style?: React.CSSProperties;
-}> = ({ propId, height = 280, animated = false, style }) => {
-  if (!propId) return null;
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-
-  const enter = animated
-    ? spring({ frame, fps, config: { damping: 14, stiffness: 110 } })
-    : 1;
-  const floatY = animated ? Math.sin(frame / 18) * 7 : 0;
-
-  return (
-    <Img
-      src={staticFile(`props/${propId}.png`)}
-      style={{
-        height,
-        width: "auto",
-        maxWidth: "100%",
-        maxHeight: "100%",
-        objectFit: "contain",
-        filter: "drop-shadow(0 16px 26px rgba(7, 11, 18, 0.22))",
-        transform: `translateY(${floatY + (1 - enter) * 28}px) scale(${0.9 + 0.1 * enter})`,
-        opacity: enter,
-        ...style,
-      }}
-    />
-  );
-};
-
-export const AnimatedCurvedArrow: React.FC<{
-  width?: number;
-  height?: number;
-  animated?: boolean;
-  color?: string;
-}> = ({ width = 120, height = 64, animated = false, color = PALETTE.navy }) => {
-  const frame = useCurrentFrame();
-  const progress = animated ? interpolate(frame, [6, 26], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" }) : 1;
-  const dashLen = 190;
-
-  return (
-    <svg width={width} height={height} viewBox="0 0 120 64" fill="none">
-      <path
-        d="M8 46 C 36 10, 74 10, 108 32"
-        stroke={color}
-        strokeWidth="4.5"
-        strokeLinecap="round"
-        strokeDasharray={dashLen}
-        strokeDashoffset={dashLen * (1 - progress)}
-      />
-      <path
-        d="M95 20 L110 33 L94 42"
-        stroke={color}
-        strokeWidth="4.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        opacity={progress > 0.75 ? 1 : 0}
-      />
-    </svg>
   );
 };

@@ -241,42 +241,6 @@ export function renderReelsEditor(payload, deps) {
     `${payload.caption_mode === "highlighted_strip" ? "Legenda grifada" : "Legenda limpa"} • ${Number(payload.voice_pace || 1.0).toFixed(2)}x`,
   );
 
-  const brollQuoteBox = el("div", { style: "margin-top:0.65rem;" });
-  const brollQuoteBtn = el(
-    "button",
-    {
-      type: "button",
-      className: "btn-secondary",
-      onClick: async () => {
-        const prev = brollQuoteBtn.textContent;
-        brollQuoteBtn.disabled = true;
-        brollQuoteBtn.textContent = "Calculando orçamento...";
-        try {
-          const resp = await fetch("/api/reels/broll-quote", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ topic: payload.topic || "", scenes: payload.scenes || [] }),
-          });
-          const q = await resp.json();
-          if (!resp.ok) throw new Error(q.detail || "Falha ao cotar B-roll.");
-          const eligible = q.eligible_scenes || [];
-          brollQuoteBox.replaceChildren(
-            el("div", { className: "field-hint", style: "padding:0.7rem 0.85rem;border:1px solid var(--border);border-radius:10px;" }, [
-              el("strong", {}, `Higgsfield B-Roll (opt-in): ${eligible.length} cena(s) elegíveis • Estimativa: ${q.estimated_total_credits} créditos (0 gastos)`),
-              el("div", { style: "margin-top:0.25rem;" }, q.note || ""),
-            ]),
-          );
-        } catch (err) {
-          showStatus(err.message || "Falha ao consultar Higgsfield.", "error");
-        } finally {
-          brollQuoteBtn.disabled = false;
-          brollQuoteBtn.textContent = prev;
-        }
-      },
-    },
-    "Cotar B-Roll Higgsfield (0 créditos)",
-  );
-
   const globalCard = el("article", { className: "item-card reels-global-card" }, [
     el("div", { className: "item-card-head" }, [
       el("span", { className: "item-badge" }, "Diretor Inteligente de Vídeo (9:16 • 60fps)"),
@@ -371,9 +335,7 @@ export function renderReelsEditor(payload, deps) {
             }),
             "Forçar nova geração de áudio (ignorar cache)",
           ]),
-          brollQuoteBtn,
         ]),
-        brollQuoteBox,
       ]),
     ]),
   ]);

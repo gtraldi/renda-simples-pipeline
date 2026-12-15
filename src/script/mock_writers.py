@@ -548,36 +548,6 @@ def _trim_words(text: str, max_words: int) -> str:
     return " ".join(sliced).rstrip(",.;:") + "."
 
 
-def _pick_domain_prop(topic: str, category: str) -> str:
-    lower = topic.lower()
-    if any(w in lower for w in ("petróleo", "petroleo", "barril", "brent", "opep", "petrobras")):
-        return "prop_oil_barrel"
-    if any(w in lower for w in ("nvidia", "chip", "semicondutor", "tecnologia", "big tech", "inteligência artificial", "openai")) or re.search(r"\bia\b", lower):
-        return "prop_tech_chip"
-    if any(w in lower for w in ("dólar", "dolar", "câmbio", "cambio", "euro")):
-        return "prop_dollar_bill"
-    if any(w in lower for w in ("banco", "bbas3", "itaú", "itau", "bradesco", "nubank", "btg", "santander", "dividendo", "dividendos", "lucro", "balanço", "balanco")):
-        return "prop_coins_stack"
-    if category == "geopolitica_e_energia":
-        return "prop_globe_macro"
-    return "prop_magnifier"
-
-
-def _matching_news_clipping(brief: dict[str, Any]) -> dict[str, Any] | None:
-    topic = brief["topic"]
-    topic_lower = topic.lower()
-    for art in brief.get("news_context") or []:
-        title = (art.get("title") or "").strip()
-        if title and (title.lower() == topic_lower or title.lower() in topic_lower or topic_lower in title.lower()):
-            return {
-                "outlet": art.get("source") or "Radar Econômico",
-                "headline": title,
-                "date_label": (art.get("published_at") or "")[:16] or None,
-                "highlight_phrase": None,
-            }
-    return None
-
-
 def _category_step_titles(topic: str, category: str) -> tuple[str, str, str]:
     lower = topic.lower()
     if category == "empresas_e_mercados":
@@ -667,7 +637,6 @@ def _mock_general_carousel(
         "Impacto no horizonte de longo prazo",
     ]
     cat_label = TOPIC_CATEGORY_LABELS.get(category, "Economia & Mercados").upper()
-    domain_prop = _pick_domain_prop(topic, category)
     bank_assets = brief.get("available_media_assets") or []
 
     portraits = [a for a in bank_assets if a.get("media_type") in ("portrait", "photo") and a.get("url")]
