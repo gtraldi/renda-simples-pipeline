@@ -1,6 +1,6 @@
 import React from "react";
 import { Img, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
-import { cleanMediaCaption, resolveMediaBehavior, resolveMediaSrc } from "../../DynamicVisuals";
+import { resolveMediaBehavior, resolveMediaSrc } from "../../DynamicVisuals";
 import {
   DisplayWordTiming,
   FONT_DISPLAY,
@@ -55,92 +55,111 @@ export function resolveWordTriggerFrame(
   return Math.max(0, Math.min(maxTrigger, Math.round(safeDur * fallbackRatio)));
 }
 
-/** Computes active sub-beat index (0..count-1) guaranteeing EVERY step activates across the scene. */
-export function useSubBeatIndex(
+/** Resolves the scene action_frame (from alignment, action_word match, or deterministic 45% fallback). */
+export function resolveActionFrame(
   sceneTiming: SceneTiming | undefined,
+  sceneWords: DisplayWordTiming[],
   durationFrames: number,
-  count: number,
+  actionWord: string | null | undefined,
+  fps: number,
 ): number {
-  const frame = useCurrentFrame();
-  const safeCount = Math.max(1, count);
-  const segs = sceneTiming?.segments;
-  if (segs && segs.length === safeCount && segs.length > 1) {
-    const globalFrame = (sceneTiming?.start_frame || 0) + frame;
-    let activeSeg = 0;
-    for (let i = 0; i < segs.length; i++) {
-      if (globalFrame >= segs[i].start_frame) {
-        activeSeg = i;
-      }
-    }
-    return Math.min(safeCount - 1, activeSeg);
-  }
   const safeDur = Math.max(24, durationFrames);
-  const ratio = Math.max(0, Math.min(0.999, frame / safeDur));
-  return Math.min(safeCount - 1, Math.floor(ratio * safeCount));
-}
-
-/** Smooth 60fps spring activation & focus curves per step (eliminates 1-frame boolean jumps). */
-export function useStepActivationSprings(
-  count: number,
-  durationFrames: number,
-  sceneTiming?: SceneTiming,
-): { activeIdx: number; enterSprings: number[]; focusSprings: number[] } {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const safeCount = Math.max(1, count);
-  const safeDur = Math.max(30, durationFrames);
-  const activeIdx = useSubBeatIndex(sceneTiming, safeDur, safeCount);
-  const segs = sceneTiming?.segments;
-
-  const stepStarts: number[] = Array.from({ length: safeCount }, (_, i) => {
-    if (segs && segs.length === safeCount && sceneTiming) {
-      return Math.max(0, segs[i].start_frame - sceneTiming.start_frame);
+  const maxAction = Math.max(8, safeDur - 12);
+  if (
+    typeof sceneTiming?.action_frame === "number" &&
+    sceneTiming.action_frame > 0 &&
+    sceneTiming.action_frame < safeDur
+  ) {
+    return Math.max(6, Math.min(maxAction, Math.round(sceneTiming.action_frame)));
+  }
+  const needle = normalizeWord(actionWord || "");
+  if (needle && sceneWords.length >= 3) {
+    const eligible = sceneWords.slice(0, -2);
+    const hit = eligible.find((w) => {
+      const cand = normalizeWord(w.word);
+      return cand === needle || (needle.length >= 4 && cand.includes(needle));
+    });
+    if (hit) {
+      const startS = sceneTiming?.start_s ?? 0;
+      const rel = Math.round((hit.start_s - startS) * fps);
+      return Math.max(8, Math.min(maxAction, rel));
     }
-    return Math.round((i / safeCount) * safeDur * 0.88);
-  });
-
-  const enterSprings = stepStarts.map((sf) =>
-    frame >= sf ? spring({ frame: frame - sf, fps, config: SPRING_EDITORIAL }) : 0,
-  );
-
-  const focusSprings = stepStarts.map((sf, idx) => {
-    const nextStart = idx < safeCount - 1 ? stepStarts[idx + 1] : safeDur + 30;
-    const rampIn = frame >= sf ? spring({ frame: frame - sf, fps, config: { damping: 20, stiffness: 150, mass: 0.9 } }) : 0;
-    const rampOut =
-      frame >= nextStart
-        ? spring({ frame: frame - nextStart, fps, config: { damping: 20, stiffness: 150, mass: 0.9 } })
-        : 0;
-    return Math.max(0, Math.min(1, rampIn * (1 - rampOut)));
-  });
-
-  return { activeIdx, enterSprings, focusSprings };
+  }
+  return Math.max(8, Math.min(maxAction, Math.round(safeDur * 0.45)));
 }
 
-/** Animated lime marker highlight sweep (left-to-right clip-path wipe). */
-export const HighlightSweep: React.FC<{
-  text: string;
-  progress: number;
-  bg?: string;
-  color?: string;
-}> = ({ text, progress, bg = PALETTE.lime, color = PALETTE.carbon }) => {
-  const pct = Math.max(0, Math.min(1, easeOutExpo(progress)));
-  return (
-    <span style={{ position: "relative", display: "inline-block", padding: "1px 10px", borderRadius: 6 }}>
-      <span
-        style={{
-          position: "absolute",
-          inset: 0,
-          backgroundColor: bg,
-          borderRadius: 6,
-          clipPath: `inset(0 ${((1 - pct) * 100).toFixed(1)}% 0 0)`,
-        }}
-      />
-      <span style={{ position: "relative", zIndex: 1, color: pct > 0.35 ? color : undefined, fontWeight: 800 }}>
-        {text}
-      </span>
-    </span>
-  );
-};
+export interface SurfacePaletteTokens {
+  surface: "dark" | "paper" | "lime";
+  isDark: boolean;
+  bg: string;
+  cardBg: string;
+  cardSoftBg: string;
+  cardActiveBg: string;
+  border: string;
+  textPrimary: string;
+  textSecondary: string;
+  textMuted: string;
+  accent: string;
+  accentFg: string;
+  danger: string;
+  shadow: string;
+}
+
+/** Unified tokens across the 3 editorial surfaces (carbono, papel, lima). */
+export function getSurfacePalette(surface: "dark" | "paper" | "lime"): SurfacePaletteTokens {
+  if (surface === "paper") {
+    return {
+      surface,
+      isDark: false,
+      bg: PALETTE.paper,
+      cardBg: PALETTE.white,
+      cardSoftBg: "#F1EFEA",
+      cardActiveBg: "rgba(182, 242, 60, 0.28)",
+      border: PALETTE.borderLight,
+      textPrimary: PALETTE.carbon,
+      textSecondary: "#334155",
+      textMuted: PALETTE.textMuted,
+      accent: PALETTE.lime,
+      accentFg: PALETTE.carbon,
+      danger: PALETTE.danger,
+      shadow: "0 16px 36px rgba(7, 13, 23, 0.08)",
+    };
+  }
+  if (surface === "lime") {
+    return {
+      surface,
+      isDark: false,
+      bg: PALETTE.lime,
+      cardBg: PALETTE.carbon,
+      cardSoftBg: "rgba(7, 13, 23, 0.08)",
+      cardActiveBg: PALETTE.carbon,
+      border: "rgba(7, 13, 23, 0.20)",
+      textPrimary: PALETTE.carbon,
+      textSecondary: "rgba(7, 13, 23, 0.80)",
+      textMuted: "rgba(7, 13, 23, 0.65)",
+      accent: PALETTE.carbon,
+      accentFg: PALETTE.lime,
+      danger: PALETTE.danger,
+      shadow: "0 18px 42px rgba(7, 13, 23, 0.16)",
+    };
+  }
+  return {
+    surface: "dark",
+    isDark: true,
+    bg: PALETTE.carbon,
+    cardBg: PALETTE.inkCard,
+    cardSoftBg: "rgba(255, 255, 255, 0.04)",
+    cardActiveBg: "rgba(182, 242, 60, 0.12)",
+    border: "rgba(255, 255, 255, 0.14)",
+    textPrimary: PALETTE.white,
+    textSecondary: "#CBD5E1",
+    textMuted: PALETTE.slateLight,
+    accent: PALETTE.lime,
+    accentFg: PALETTE.carbon,
+    danger: PALETTE.danger,
+    shadow: "0 20px 48px rgba(0, 0, 0, 0.45)",
+  };
+}
 
 /**
  * 1:1 Unified Editorial Backdrop matching Carrossel & Post Radar (BrandShell.tsx):
@@ -378,104 +397,5 @@ export const SmartZeroCropImage: React.FC<{
         backfaceVisibility: "hidden",
       }}
     />
-  );
-};
-
-/**
- * Aspect-Ratio-Aware Media Frame for Reels (Zero Bad Cropping):
- * - Horizontal photos (aspect_ratio >= 1.12): proportional 16:9 / 4:3 window (no 9:16 side-chopping).
- * - Screenshots & Charts: full contain frame up to 620px with guided gentle optical zoom.
- * - Logos: crisp floating overlay pill.
- */
-export const SmartReelsMediaFrame: React.FC<{
-  image: MediaImageItem;
-  durationFrames: number;
-  darkSurface: boolean;
-  subBeatIndex?: number;
-  maxHeight?: number;
-  guidedTour?: boolean;
-}> = ({ image, durationFrames, darkSurface, maxHeight = 580, guidedTour = false }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const enter = spring({ frame, fps, config: SPRING_EDITORIAL });
-  const behavior = resolveMediaBehavior(image, darkSurface);
-  const ar = typeof image.aspect_ratio === "number" && image.aspect_ratio > 0 ? image.aspect_ratio : 1.4;
-
-  const safeDur = Math.max(30, durationFrames);
-  const progress = easeInOutCubic(Math.min(1, frame / safeDur));
-
-  if (behavior.isLogo) {
-    return (
-      <div
-        style={{
-          alignSelf: "flex-start",
-          backgroundColor: PALETTE.white,
-          borderRadius: 999,
-          padding: "12px 26px",
-          border: `1.5px solid ${darkSurface ? "rgba(255,255,255,0.22)" : PALETTE.borderLight}`,
-          boxShadow: "0 12px 28px rgba(0, 0, 0, 0.25)",
-          opacity: enter,
-        }}
-      >
-        <Img
-          src={resolveMediaSrc(image.url)}
-          style={{ height: 42, width: "auto", maxWidth: 220, objectFit: "contain", display: "block" }}
-        />
-      </div>
-    );
-  }
-
-  const naturalHeight = Math.round(920 / Math.max(0.62, Math.min(2.2, ar)));
-  const frameHeight = Math.max(380, Math.min(maxHeight, naturalHeight));
-  const zoom = guidedTour ? 1.0 + 0.045 * progress : 1.0 + 0.04 * progress;
-  const cleanCaption = cleanMediaCaption(image.caption);
-
-  return (
-    <div
-      style={{
-        width: "100%",
-        height: frameHeight,
-        borderRadius: 22,
-        overflow: "hidden",
-        position: "relative",
-        backgroundColor: behavior.isChart ? "#F8FAFC" : darkSurface ? PALETTE.inkCard : PALETTE.white,
-        border: guidedTour
-          ? `2px solid ${darkSurface ? "rgba(182, 242, 60, 0.45)" : PALETTE.carbon}`
-          : darkSurface
-            ? "1.5px solid rgba(255, 255, 255, 0.14)"
-            : `1.5px solid ${PALETTE.borderLight}`,
-        boxShadow: darkSurface ? "0 20px 48px rgba(0, 0, 0, 0.45)" : "0 16px 36px rgba(7, 13, 23, 0.10)",
-        opacity: enter,
-        transform: `translateY(${((1 - enter) * 18).toFixed(2)}px)`,
-      }}
-    >
-      <SmartZeroCropImage
-        image={guidedTour ? { ...image, fit_mode: "contain" } : image}
-        slotWidth={920}
-        slotHeight={frameHeight}
-        darkSurface={darkSurface}
-        motionScale={zoom}
-      />
-      {cleanCaption ? (
-        <div
-          style={{
-            position: "absolute",
-            bottom: 12,
-            right: 12,
-            zIndex: 3,
-            backgroundColor: "rgba(7, 13, 23, 0.86)",
-            color: PALETTE.white,
-            fontFamily: FONT_DISPLAY,
-            fontSize: 16,
-            fontWeight: 700,
-            padding: "6px 14px",
-            borderRadius: 999,
-            border: `1px solid ${PALETTE.lime}`,
-          }}
-        >
-          {cleanCaption}
-        </div>
-      ) : null}
-    </div>
   );
 };

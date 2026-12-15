@@ -180,3 +180,55 @@ Reaproveitar/evoluir os atos existentes onde já funcionam bem e padronizar todo
 - Se necessário, expor os 2 presets (`editorial_news` e `motion_explainer`) de forma limpa em `web/reels_ui.js` / `src/web/api.py` sem mexer no restante da UI.
 - Rodar suíte completa de testes + verificação final de render.
 - **Gate de conclusão:** `pytest` 100% verde + TypeScript limpo + 2 MP4s finais gerados e conferidos quanto a safe zone, SFX e ritmo.
+
+---
+
+## 8. Evolução Arquitetural: Full-Canvas, Variedade Real, Visual Critic e Arte Sob Demanda
+
+### Fase 3B — Refinamento Visual Full-Canvas, `layout_variant` e Roteamento de Mídia
+**Objetivo:** Eliminar a "síndrome do card retangular centralizado", corrigir colisões geométricas detectadas na inspeção visual dos MP4s da Fase 3 e dar silhueta vertical 9:16 própria a cada ato.
+
+1. **Silhuetas Full-Canvas (`y: 220..1320`) em vez de cards pequenos:**
+   - Proibido encapsular `BreakingDataChart`, `DominoChain`, `StressFracture`, `TerminalRiskPanel` e `ClosingCTA` em caixas pequenas no centro de 60% de fundo vazio.
+   - Cada ato deve ocupar o palco vertical com geometria distinta: gráficos sangrados da base sem moldura de dashboard, tipografia monumental, divisões de tela 50/50, pilha assimétrica e terminal full-stage.
+2. **Campo `layout_variant` no `act_payload` (com default determinístico):**
+   - `BreakingDataChart`: `vertical_bars` | `divergence_curve` (curva ampla com área sombreada entre séries e callout grande do delta) | `split_duel` (tela dividida proporcional).
+   - `KineticContrast`: `strike_reveal` | `split_contrast` (50/50 de cor) | `monumental_stat` (métrica gigante preenchendo o palco).
+   - `DominoChain`: `tilting_row` (com padding superior rígido para o bloco 01 NUNCA tocar o título) | `vertical_cascade` (cascata vertical 9:16).
+   - `StressFracture`: `pillar_crack` (pilar estrutural grande, altura >= 520px, com fratura completa e separação física + micro-shake em `action_frame`; proibido caixinha pequena com traço de 15px) | `scale_tilt` (balança vetorial ampla inclinando com peso).
+   - `motion_director.py` e `mock_writers.py` devem alternar `layout_variant` para nunca repetir a mesma composição no mesmo vídeo.
+3. **Correções geométricas obrigatórias:**
+   - `MultiImageGrid`: substituir 3 fatias verticais espremidas por layout 9:16 respirável (1 destaque largo no topo + 2 cards embaixo, ou lista vertical escalonada), sem mutilar imagens horizontais.
+   - `EvidenceSpotlight`: pan & zoom suave respeitando os limites da imagem para nunca cortar palavras nas bordas laterais, com destaque visível na frase-chave.
+   - `ClosingCTA`: ampliar presença vertical da pergunta de engajamento + lockup `@rendasimplesbrasil`.
+4. **Roteamento rígido foto vs. screenshot (`src/data/media_inspector.py`, `src/web/media_scoping.py`, `src/render/motion_qa.py`):**
+   - Screenshots/prints com texto (tweets, manchetes, tabelas) NUNCA podem ser atribuídos a `FullBleedEditorial` (que aplica `cover` e corta texto nas bordas) — rotear exclusivamente para `EvidenceSpotlight`.
+   - Garantir que o script de validação use mídia coerente com o brief (sem vazar imagens de outro brief).
+
+---
+
+### Fase 5 — Visual Critic (Contact Sheet + JSON Patch) e Arte Editorial Sob Demanda (`EditorialVisual`)
+**Objetivo:** Elevar originalidade por tema e confiabilidade visual antes do render final mantendo custo alvo de US$ 0,10 a US$ 0,25 por vídeo, sem permitir que LLMs escrevam código TSX em runtime.
+
+#### 5.1 Pre-render de Contact Sheet (`remotion/render-job.mjs` + `src/render/remotion_runner.py`)
+- Adicionar modo `--mode=contact-sheet` no `remotion/render-job.mjs` reaproveitando o bundle único do Remotion.
+- Renderizar via `renderStill` exatamente **2 frames por cena** em resolução média (`540x960` para velocidade):
+  - `Frame A`: `scene.startFrame + 18` (estado de entrada estabilizado).
+  - `Frame B`: `scene.actionFrame + 18` (estado pós-clímax/consequência).
+- Montar no Python (Pillow) 1 ou 2 grades numeradas (`contact_sheet.jpg`) rotulando cada célula (`C1-A`, `C1-B`, `C2-A`, `C2-B`...) salvas no diretório do job.
+
+#### 5.2 Visual Critic (`src/render/visual_critic.py` + `src/script/gemini_client.py`)
+- Adicionar método multimodal no `gemini_client.py` (registrado no `api_monitor.py`) enviando `contact_sheet.jpg` + resumo estruturado do `ReelsScript` (JSON) para Gemini Flash Vision.
+- **Permissões estritas (JSON Patch apenas — NUNCA editar código):** o Crítico avalia 5 critérios objetivos e retorna um schema Pydantic `VisualCriticReview` (`approved: bool`, `issues: list[...]`, `patches: list[SceneVisualPatch]`):
+  1. Colisão visual ou invasão da faixa de legenda/safe zone.
+  2. Texto cortado nas bordas (ex.: print em `FullBleedEditorial` -> trocar para `EvidenceSpotlight` ou ajustar `focus_region`).
+  3. Incoerência semântica entre a imagem renderizada e a fala/tópico da cena (sinalizar `replace_media_query` para nova busca).
+  4. Monotonia visual (3+ cenas seguidas com mesma `surface` ou `layout_variant` -> alternar `dark`/`paper`/`lime` ou variante).
+  5. Headline excessivamente longa quebrando o respiro -> sugerir encurtamento mantendo sentido factual.
+- **Trava de custo e latência:** executar **no máximo 1 rodada** de revisão + patch por render (configurável por flag `enable_visual_critic: bool = True`, desligável em dry-runs/testes), rodar `audit_and_autofix_reels_payload` após aplicar o patch e só então executar o `renderMedia` final do MP4.
+
+#### 5.3 Originalidade por Tema: Ato `EditorialVisual` (Slot de Arte Sob Demanda)
+- Em `motion_explainer` (ou em cenas sem foto real no `editorial_news`), permitir no máximo **1 a 2 cenas por vídeo** com o ato `EditorialVisual` (`act_payload`: `visual_concept`, `headline`, `caption_tag`, `stamp_text`, `surface`, `image_path`).
+- Quando `image_path` não for fornecido, gerar a imagem editorial via `gemini_client.py` (registrada no `api_monitor.py`) usando um prompt de direção de arte travado na identidade do perfil (estética editorial minimalista, alto contraste, fundo Carbono `#070D17` ou Papel `#F6F5F1`, único acento Verde-Lima `#B6F23C`, zero texto dentro da imagem gerada) e salvar na pasta de mídia do brief.
+- No Remotion (`remotion/src/components/reels/acts/EditorialVisual.tsx`), animar essa arte dentro de um palco blindado usando `CameraKenBurns` + `HighlighterStrike` / `AnimatedStamp` em `action_frame`.
+- Proibido usar os PNGs 3D legados de `assets/props/`.

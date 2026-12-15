@@ -49,6 +49,8 @@ const DEFAULT_RADAR_PROPS: RadarPostCompProps = {
 
 const DEFAULT_REELS_PROPS: ReelsVideoCompProps = {
   topic: "Preview Renda Simples",
+  reelPreset: "motion_explainer",
+  directionMode: "motion_explainer",
   visualStyle: "editorial_grifado",
   bgmTrack: "editorial_pulse",
   audioFile: "",
@@ -60,16 +62,17 @@ const DEFAULT_REELS_PROPS: ReelsVideoCompProps = {
       headline: "R$ 10.000 na ==Poupança== custam caro em 12 meses",
       highlight_value: "R$ 10.000",
       sub_label: "Simulação em 12 meses",
-      visual_component: "BankNotification",
+      act_type: "KineticContrast",
+      act_payload: {
+        false_premise: "Poupança protege seu dinheiro",
+        true_premise: "Você deixa rendimento na mesa",
+        strike_style: "danger_strike",
+      },
+      action_word: "Poupança",
+      sfx_cue: "pop",
       prop_id: null,
       transition: "push",
       sfx: "pop",
-      visual_data: {
-        app: "Extrato Mensal",
-        title: "Rendimento anual",
-        subtitle: "Poupança Tradicional",
-        amount: "+R$ 695",
-      },
     },
   ],
   alignment: {
@@ -77,7 +80,7 @@ const DEFAULT_REELS_PROPS: ReelsVideoCompProps = {
     total_duration_s: 3,
     total_frames: 180,
     scenes: [
-      { scene_index: 1, start_s: 0, end_s: 3, start_frame: 0, end_frame: 180 },
+      { scene_index: 1, start_s: 0, end_s: 3, start_frame: 0, end_frame: 180, action_frame: 81 },
     ],
     display_words: [
       { word: "R$", start_s: 0, end_s: 0.4, scene_index: 1 },

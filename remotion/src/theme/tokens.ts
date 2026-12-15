@@ -242,14 +242,135 @@ export interface SceneTiming {
   end_s: number;
   start_frame: number;
   end_frame: number;
+  action_frame?: number;
   segments?: SceneSegmentTiming[];
 }
 
-export type ReelsDirectionMode = "adaptive_director" | "explainer_editorial" | "motion_graphics" | "radar_news" | "kinetic_punch";
+export type ReelPreset = "editorial_news" | "motion_explainer";
+export type ReelsDirectionMode =
+  | ReelPreset
+  | "adaptive_director"
+  | "explainer_editorial"
+  | "motion_graphics"
+  | "radar_news"
+  | "kinetic_punch";
 export type ReelsCaptionMode = "progressive_clean" | "highlighted_strip";
 export type ReelsTransitionMode = "camera_pan" | "dissolve" | "contrast_flip" | "push" | "slide" | "whip";
 export type ReelsCameraMove = "push_in" | "pull_out" | "pan_right" | "pan_down" | "zoom_through" | "focus_tour";
 export type ReelsSurfaceTheme = "auto" | "dark" | "paper" | "lime";
+export type SfxCue = "whoosh" | "pop" | "tick" | "none";
+
+export type ReelsActType =
+  | "FullBleedEditorial"
+  | "EvidenceSpotlight"
+  | "MultiImageGrid"
+  | "KineticContrast"
+  | "DominoChain"
+  | "StressFracture"
+  | "BreakingDataChart"
+  | "TerminalRiskPanel"
+  | "ClosingCTA";
+
+export type ReelsLegacyVisualComponent =
+  | "GenerativeMotion"
+  | "SplitMediaEditorial"
+  | "AnimatedNodeNetwork"
+  | "AnimatedVersusDuel"
+  | "MechanismFlow"
+  | "GuidedEvidenceTour"
+  | "HeroThesisBoard"
+  | "MediaShowcase"
+  | "BankNotification"
+  | "ReceiptRollout"
+  | "ComparisonScale"
+  | "RateMagnifier"
+  | "CoinStack"
+  | "CharacterInsight"
+  | "NewsClipping"
+  | "SocialQuote"
+  | "ProgressiveLineChart"
+  | "SpotlightLadder"
+  | "TimelineCounter"
+  | "KineticBeat";
+
+export interface FullBleedEditorialSpec {
+  stamp_text?: string | null;
+  highlight_mode?: "none" | "stamp" | "highlighter" | "strike";
+  focal_y?: number;
+}
+
+export interface EvidenceSpotlightSpec {
+  focus_region?: "top" | "center" | "bottom";
+  highlight_phrase?: string | null;
+  source_label?: string | null;
+}
+
+export interface MultiImageGridSpec {
+  entity_labels?: string[];
+}
+
+export interface KineticContrastSpec {
+  false_premise?: string | null;
+  true_premise?: string;
+  strike_style?: "highlighter" | "danger_strike" | "none";
+}
+
+export interface DominoChainSpec {
+  blocks?: string[];
+  impact_label?: string | null;
+}
+
+export interface StressFractureSpec {
+  load_label?: string;
+  pillar_label?: string;
+  fracture_risk?: string;
+  accent_tone?: "danger_rose" | "lime";
+}
+
+export interface ChartPointSpec {
+  label: string;
+  value: number;
+  display_value?: string | null;
+  accent?: boolean;
+}
+
+export interface BreakingDataChartSpec {
+  chart_kind?: "line" | "bars" | "versus";
+  unit?: string;
+  points?: ChartPointSpec[];
+  secondary_points?: ChartPointSpec[];
+  inflection_label?: string | null;
+}
+
+export interface TerminalRiskRowSpec {
+  label: string;
+  status: string;
+  severity?: "neutral" | "lime" | "danger_rose";
+}
+
+export interface TerminalRiskPanelSpec {
+  panel_title?: string;
+  rows?: TerminalRiskRowSpec[];
+  intensity_label?: string | null;
+}
+
+export interface ClosingCTASpec {
+  engagement_question?: string;
+  cta_line?: string;
+  handle?: string;
+}
+
+export type ReelsActPayload =
+  | FullBleedEditorialSpec
+  | EvidenceSpotlightSpec
+  | MultiImageGridSpec
+  | KineticContrastSpec
+  | DominoChainSpec
+  | StressFractureSpec
+  | BreakingDataChartSpec
+  | TerminalRiskPanelSpec
+  | ClosingCTASpec
+  | Record<string, any>;
 
 export interface VisualBeatData {
   text: string;
@@ -271,102 +392,25 @@ export function easeInOutCubic(t: number): number {
   return c < 0.5 ? 4 * c * c * c : 1 - Math.pow(-2 * c + 2, 3) / 2;
 }
 
-export type GenerativeAccentRole = "neutral" | "lime_focus" | "danger_rose" | "paper_contrast";
-export type GenerativeNodeKind = "card" | "metric" | "glyph" | "photo" | "pill" | "gauge" | "balance";
-
-export interface GenerativeNodeData {
-  id: string;
-  kind: GenerativeNodeKind;
-  x: number;
-  y: number;
-  w: number;
-  title?: string | null;
-  subtitle?: string | null;
-  value?: string | null;
-  badge?: string | null;
-  glyph?: string | null;
-  svg_path?: string | null;
-  media_index?: number | null;
-  gauge_pct?: number | null;
-  count_from?: number | null;
-  count_to?: number | null;
-  prefix?: string;
-  suffix?: string;
-  accent_role?: GenerativeAccentRole;
-  motion?: string;
-  trigger_word?: string | null;
-}
-
-export interface GenerativeConnectorData {
-  from_id: string;
-  to_id: string;
-  curve?: "bezier" | "straight" | "step";
-  style?: "solid" | "dashed" | "pulse";
-  label?: string | null;
-  accent_role?: GenerativeAccentRole;
-  trigger_word?: string | null;
-}
-
-export interface GenerativeBackdropShapeData {
-  kind: "radar_rings" | "funnel" | "split_zone" | "grid_cross" | "custom_svg_path";
-  path_d?: string | null;
-  accent_role?: GenerativeAccentRole;
-  trigger_word?: string | null;
-}
-
-export type GenerativeSceneLayout =
-  | "radial_gauge"
-  | "balance_scale"
-  | "concentric_ripple"
-  | "vertical_pillars"
-  | "funnel_flow"
-  | "connected_canvas";
-
-export interface MotionCanvasData {
-  scene_layout?: GenerativeSceneLayout;
-  metaphor?: string | null;
-  backdrop_shapes?: GenerativeBackdropShapeData[];
-  nodes?: GenerativeNodeData[];
-  connectors?: GenerativeConnectorData[];
-}
-
 export interface ReelsSceneData {
   index: number;
   tag: string;
   headline: string;
   highlight_value?: string | null;
   sub_label?: string | null;
-  visual_component:
-    | "GenerativeMotion"
-    | "SplitMediaEditorial"
-    | "MultiImageGrid"
-    | "AnimatedNodeNetwork"
-    | "AnimatedVersusDuel"
-    | "MechanismFlow"
-    | "GuidedEvidenceTour"
-    | "HeroThesisBoard"
-    | "MediaShowcase"
-    | "BankNotification"
-    | "ReceiptRollout"
-    | "ComparisonScale"
-    | "RateMagnifier"
-    | "CoinStack"
-    | "CharacterInsight"
-    | "NewsClipping"
-    | "SocialQuote"
-    | "ProgressiveLineChart"
-    | "SpotlightLadder"
-    | "TimelineCounter"
-    | "KineticBeat";
+  act_type?: ReelsActType;
+  act_payload?: ReelsActPayload | null;
+  action_word?: string | null;
+  sfx_cue?: SfxCue;
+  visual_component?: ReelsActType | ReelsLegacyVisualComponent;
   prop_id?: string | null;
   transition: ReelsTransitionMode;
   camera_move?: ReelsCameraMove;
   surface_theme?: ReelsSurfaceTheme;
   media_query?: string | null;
-  sfx: "whoosh" | "pop" | "tick" | "none";
-  visual_data: Record<string, any>;
+  sfx?: SfxCue;
+  visual_data?: Record<string, any>;
   visual_beats?: VisualBeatData[];
-  motion_canvas?: MotionCanvasData | null;
   media_images?: MediaImageItem[];
   news_clipping?: NewsClipping | null;
   social_quote?: SocialQuote | null;
@@ -374,6 +418,7 @@ export interface ReelsSceneData {
 
 export interface ReelsVideoCompProps {
   topic: string;
+  reelPreset?: ReelPreset | string | null;
   directionMode?: ReelsDirectionMode | string | null;
   visualStyle?: UnifiedVisualStyle | string | null;
   captionMode?: ReelsCaptionMode | string | null;

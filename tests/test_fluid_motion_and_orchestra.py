@@ -161,17 +161,20 @@ def test_sync_safe_audio_cache_reuses_on_visual_edit_and_invalidates_on_spoken_e
 
 
 def test_reels_visual_components_have_zero_monospace_and_no_blue_glow() -> None:
-    motion_src = (PROJECT_ROOT / "remotion" / "src" / "components" / "ReelsMotionVisuals.tsx").read_text(encoding="utf-8")
     comp_src = (PROJECT_ROOT / "remotion" / "src" / "compositions" / "ReelsComposition.tsx").read_text(encoding="utf-8")
+    reels_dir = PROJECT_ROOT / "remotion" / "src" / "components" / "reels"
 
-    # Zero FONT_MONO inside ReelsMotionVisuals.tsx
-    assert "FONT_MONO" not in motion_src
+    # Legacy monolithic files removed in Phase 3
+    assert not (PROJECT_ROOT / "remotion" / "src" / "components" / "GenerativeMotionStage.tsx").exists()
+    assert not (PROJECT_ROOT / "remotion" / "src" / "components" / "ReelsMotionVisuals.tsx").exists()
+
+    # Zero FONT_MONO across all reels primitives and acts
+    for tsx in reels_dir.rglob("*.tsx"):
+        src = tsx.read_text(encoding="utf-8")
+        assert "FONT_MONO" not in src, f"FONT_MONO found in {tsx}"
     # Zero bluish radial glow from legacy DarkEditorialBackdrop
     assert "rgba(30, 58, 95" not in comp_src
-    # Inside SceneVisualStage of ReelsComposition.tsx, zero FONT_MONO
-    stage_start = comp_src.index("const SceneVisualStage:")
-    stage_end = comp_src.index("const TRANSITION_FRAMES")
-    assert "FONT_MONO" not in comp_src[stage_start:stage_end]
+    assert "FONT_MONO" not in comp_src
 
 
 def test_motion_qa_routes_multi_image_and_upgrades_motion_graphics() -> None:
@@ -420,9 +423,12 @@ def test_zero_mono_globally_pure_video_reels_and_transcribe_word_sync(tmp_path: 
         "remotion/src/theme/tokens.ts",
         "remotion/src/compositions/ReelsComposition.tsx",
         "remotion/src/components/BrandShell.tsx",
-        "remotion/src/components/ReelsMotionVisuals.tsx",
-        "remotion/src/components/GenerativeMotionStage.tsx",
         "remotion/src/components/reels/primitives/FluidCameraWorld.tsx",
+        "remotion/src/components/reels/primitives/CameraKenBurns.tsx",
+        "remotion/src/components/reels/primitives/AnimatedStamp.tsx",
+        "remotion/src/components/reels/primitives/HighlighterStrike.tsx",
+        "remotion/src/components/reels/primitives/EditorialTicker.tsx",
+        "remotion/src/components/reels/acts/index.tsx",
         "remotion/src/compositions/CarouselSlideComposition.tsx",
         "remotion/src/components/DynamicVisuals.tsx",
     ):
