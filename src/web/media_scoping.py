@@ -14,6 +14,9 @@ _GENERIC_MATCH_WORDS = {
     "acoes", "ações", "investimento", "investimentos", "investir", "dinheiro", "renda", "valor",
     "cenario", "cenário", "analise", "análise", "impacto", "efeito", "dados", "hoje", "meses",
     "united", "states", "federal", "reserve", "central", "empresa", "empresas", "global",
+    "juros", "taxa", "taxas", "preco", "preço", "precos", "preços", "risco", "riscos",
+    "gestao", "gestão", "custo", "custos", "lucro", "lucros", "retorno", "volta", "nomes",
+    "peso", "pratica", "prática", "simples", "guardar", "mudanca", "mudança", "poupanca", "poupança",
 }
 
 
@@ -71,7 +74,7 @@ def filter_media_assets_for_brief(
             continue
         asset_brief_id = asset.get("brief_id")
         if asset_brief_id is not None:
-            if asset_brief_id == brief_id or str(asset["url"]) in attached_urls:
+            if brief_id is not None and asset_brief_id == brief_id:
                 filtered.append(asset)
             continue
 

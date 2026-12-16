@@ -42,7 +42,9 @@
 - `TerminalRiskPanel`: painel financeiro em `tabular-nums` com linhas de fatores entrando em sequência (`tick`) e intensidade na `action_word` (usar escala qualitativa quando não houver % factual no brief).
 - `ClosingCTA`: pergunta de engajamento + `@rendasimplesbrasil` + convite para seguir.
 
-## 4. Honestidade Factual e Tipografia
+## 4. Honestidade Factual, Higiene de Rótulos e Tipografia
 - **Nunca invente números ou percentuais** (`85%`, `100%`) fora do brief ou da fala.
 - **Nunca compare unidades incompatíveis** no mesmo gráfico.
+- **Rótulos curtos sem parênteses longos:** em `blocks`, `rows`, `highlight_phrase`, `load_label`, `pillar_label` e `entity_labels`, use rótulos diretos de 2 a 5 palavras, sem explicações ou traduções longas entre parênteses.
+- **Proibido slug ou nome de arquivo em legendas de mídia:** nunca emita nomes de arquivo, extensões ou slugs (`jensen_huang_test`, `NVIDIA-CHART`, `foto_01.jpg`, `screenshot_...`) em `caption`, `source_label` ou `entity_labels`; omita o rótulo quando não houver legenda editorial humana limpa.
 - **Tipografia única:** `Plus Jakarta Sans` (`tabular-nums` em números); zero `prop_id` 3D (`prop_id: null`).

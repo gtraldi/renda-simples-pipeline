@@ -1,6 +1,6 @@
 import React from "react";
-import { Img } from "remotion";
-import { EvidenceSpotlightSpec, FONT_DISPLAY, PALETTE } from "../../../theme/tokens";
+import { Img, interpolate, useCurrentFrame } from "remotion";
+import { EvidenceSpotlightSpec, FONT_DISPLAY, PALETTE, REELS_STAGE } from "../../../theme/tokens";
 import {
   NewsClippingCard,
   SocialQuoteCard,
@@ -9,15 +9,20 @@ import {
   resolveMediaSrc,
 } from "../../DynamicVisuals";
 import { HighlighterStrike, getSurfacePalette } from "../primitives";
-import { ReelsActProps, useActPhases } from "./types";
+import {
+  ReelsActProps,
+  sanitizeEditorialCaption,
+  sanitizeShortText,
+  useActPhases,
+} from "./types";
 
 const FOCUS_ORIGIN: Record<"top" | "center" | "bottom", { origin: string; ty: number }> = {
-  top: { origin: "50% 16%", ty: 18 },
+  top: { origin: "50% 14%", ty: 8 },
   center: { origin: "50% 50%", ty: 0 },
-  bottom: { origin: "50% 84%", ty: -18 },
+  bottom: { origin: "50% 86%", ty: -8 },
 };
 
-/** Act 2: Attached evidence/screenshot with overview -> spring pan & zoom to focus_region at actionFrame. */
+/** Act 2: Evidence/screenshot with 1.00 -> 1.20 bounded pan & zoom (zero edge clipping) + vignette + HighlighterStrike. */
 export const EvidenceSpotlight: React.FC<ReelsActProps<EvidenceSpotlightSpec>> = ({
   scene,
   payload,
@@ -25,26 +30,51 @@ export const EvidenceSpotlight: React.FC<ReelsActProps<EvidenceSpotlightSpec>> =
   actionFrame,
   durationFrames,
 }) => {
-  const { enter, actionP, afterP } = useActPhases(actionFrame, durationFrames);
+  const frame = useCurrentFrame();
+  const safeDur = Math.max(30, durationFrames);
+  const { enter, actionP } = useActPhases(actionFrame, safeDur);
   const tk = getSurfacePalette(surface);
   const primaryImg = scene.media_images?.find((m) => Boolean(m?.url));
   const region = payload.focus_region || "center";
   const focus = FOCUS_ORIGIN[region] || FOCUS_ORIGIN.center;
 
-  const zoom = 1.0 + 0.24 * actionP + 0.02 * afterP;
-  const panY = focus.ty * actionP;
-  const dimAlpha = 0.42 * actionP;
-  const highlightPhrase = payload.highlight_phrase || scene.sub_label || "";
-  const sourceLabel =
+  const viewportW = REELS_STAGE.width; // 936
+  const viewportH = 680;
+  const pad = 20;
+  const innerW = viewportW - pad * 2; // 896
+  const innerH = viewportH - pad * 2; // 640
+  const imgAr =
+    primaryImg && typeof primaryImg.aspect_ratio === "number" && primaryImg.aspect_ratio > 0
+      ? primaryImg.aspect_ratio
+      : primaryImg?.width && primaryImg?.height
+        ? primaryImg.width / primaryImg.height
+        : 1.5;
+  const renderedW = imgAr >= innerW / innerH ? innerW : innerH * imgAr;
+
+  // Perceptible 1.00 -> 1.20 relative zoom clamped strictly below 926px so horizontal text never clips
+  const startScale = imgAr >= innerW / innerH ? 0.84 : 0.96;
+  const maxSafeEnd = Math.max(startScale, 924 / Math.max(1, renderedW));
+  const targetEnd = Math.min(startScale * 1.20, maxSafeEnd);
+  const continuousT = interpolate(frame, [0, safeDur], [0, 1], { extrapolateRight: "clamp" });
+  const zoom = startScale + (targetEnd - startScale) * (0.65 * continuousT + 0.35 * actionP);
+  const panY = focus.ty * (0.5 * continuousT + 0.5 * actionP);
+  const dimAlpha = 0.14 + 0.28 * Math.max(continuousT * 0.4, actionP);
+
+  const highlightPhrase = sanitizeShortText(payload.highlight_phrase || scene.sub_label || "", 54);
+  const rawSource =
     payload.source_label || (primaryImg?.caption ? cleanMediaCaption(primaryImg.caption) : "");
+  const sourceLabel = sanitizeEditorialCaption(rawSource);
 
   return (
     <div
       style={{
         width: "100%",
+        flex: 1,
+        minHeight: 780,
         display: "flex",
         flexDirection: "column",
-        gap: 18,
+        justifyContent: "space-between",
+        gap: 20,
         opacity: enter,
         transform: `translateY(${((1 - enter) * 20).toFixed(2)}px)`,
       }}
@@ -54,12 +84,16 @@ export const EvidenceSpotlight: React.FC<ReelsActProps<EvidenceSpotlightSpec>> =
           style={{
             position: "relative",
             width: "100%",
-            height: 540,
+            height: viewportH,
+            padding: pad,
             borderRadius: 24,
             overflow: "hidden",
             backgroundColor: resolveMediaBehavior(primaryImg, tk.isDark).isChart ? "#FFFFFF" : tk.cardBg,
-            border: `2px solid ${actionP > 0.4 ? PALETTE.lime : tk.border}`,
+            border: `2.5px solid ${actionP > 0.35 ? PALETTE.lime : tk.border}`,
             boxShadow: tk.shadow,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
           }}
         >
           <Img
@@ -74,7 +108,7 @@ export const EvidenceSpotlight: React.FC<ReelsActProps<EvidenceSpotlightSpec>> =
             }}
           />
 
-          {/* Subtle peripheral dimming leaving the spoken focus_region crisp */}
+          {/* Focused vignette darkening edges while keeping spoken focus_region crisp */}
           <div
             style={{
               position: "absolute",
@@ -82,10 +116,10 @@ export const EvidenceSpotlight: React.FC<ReelsActProps<EvidenceSpotlightSpec>> =
               pointerEvents: "none",
               background:
                 region === "top"
-                  ? `linear-gradient(180deg, transparent 42%, rgba(7,13,23,${dimAlpha.toFixed(2)}) 100%)`
+                  ? `linear-gradient(180deg, transparent 44%, rgba(7,13,23,${dimAlpha.toFixed(2)}) 100%)`
                   : region === "bottom"
-                    ? `linear-gradient(0deg, transparent 42%, rgba(7,13,23,${dimAlpha.toFixed(2)}) 100%)`
-                    : `radial-gradient(ellipse at center, transparent 44%, rgba(7,13,23,${dimAlpha.toFixed(2)}) 100%)`,
+                    ? `linear-gradient(0deg, transparent 44%, rgba(7,13,23,${dimAlpha.toFixed(2)}) 100%)`
+                    : `radial-gradient(ellipse at center, transparent 48%, rgba(7,13,23,${dimAlpha.toFixed(2)}) 100%)`,
             }}
           />
 
@@ -93,17 +127,17 @@ export const EvidenceSpotlight: React.FC<ReelsActProps<EvidenceSpotlightSpec>> =
             <div
               style={{
                 position: "absolute",
-                top: 14,
-                left: 14,
-                backgroundColor: "rgba(7, 13, 23, 0.88)",
-                border: `1px solid ${PALETTE.lime}`,
+                top: 16,
+                left: 16,
+                backgroundColor: "rgba(7, 13, 23, 0.90)",
+                border: `1.5px solid ${PALETTE.lime}`,
                 color: PALETTE.lime,
                 fontFamily: FONT_DISPLAY,
-                fontSize: 15,
+                fontSize: 16,
                 fontWeight: 800,
                 letterSpacing: "0.06em",
                 textTransform: "uppercase",
-                padding: "6px 14px",
+                padding: "7px 16px",
                 borderRadius: 999,
               }}
             >
@@ -124,16 +158,21 @@ export const EvidenceSpotlight: React.FC<ReelsActProps<EvidenceSpotlightSpec>> =
       {highlightPhrase ? (
         <div
           style={{
+            width: "100%",
+            minHeight: 108,
             backgroundColor: tk.cardBg,
-            borderRadius: 18,
-            padding: "16px 22px",
+            borderRadius: 20,
+            padding: "22px 28px",
             border: `1.5px solid ${actionP > 0.35 ? PALETTE.lime : tk.border}`,
+            borderLeft: `7px solid ${PALETTE.lime}`,
             boxShadow: tk.shadow,
+            display: "flex",
+            alignItems: "center",
             fontFamily: FONT_DISPLAY,
-            fontSize: 25,
-            fontWeight: 700,
+            fontSize: 29,
+            fontWeight: 800,
             color: surface === "lime" ? PALETTE.white : tk.textPrimary,
-            lineHeight: 1.32,
+            lineHeight: 1.28,
           }}
         >
           <HighlighterStrike

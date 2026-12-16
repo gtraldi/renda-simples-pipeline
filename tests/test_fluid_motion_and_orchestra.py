@@ -574,3 +574,233 @@ def test_legacy_claude_provider_normalizes_to_auto_without_422(tmp_path: Path, m
         json={"topic": "Reserva de emergência no CDB diário", "provider": "claude", "force": True},
     )
     assert r2.status_code == 200
+
+
+def test_phase3b_layout_variants_screenshot_routing_and_brief_scoping(tmp_path: Path) -> None:
+    from PIL import Image, ImageDraw
+    from src.data.media_inspector import inspect_media_file, is_evidence_media_item
+    from src.script.mock_writers import _mock_reels
+    from src.web.media_scoping import filter_media_assets_for_brief
+
+    # 1. layout_variant deterministic defaults & coercion
+    sc_chart_line = ReelsScene(
+        index=1,
+        tag="01",
+        headline="Curva",
+        act_type="BreakingDataChart",
+        act_payload={"chart_kind": "line", "points": [{"label": "A", "value": 10}, {"label": "B", "value": 20}]},
+        spoken_segments=[SpokenSegment(display_text="A curva acelera no prazo.", spoken_text="A curva acelera no prazo.")],
+    )
+    assert sc_chart_line.act_payload.layout_variant == "divergence_curve"  # type: ignore[union-attr]
+
+    sc_chart_versus = ReelsScene(
+        index=2,
+        tag="02",
+        headline="Duelo",
+        act_type="BreakingDataChart",
+        act_payload={"chart_kind": "versus", "layout_variant": "invalid_variant"},
+        spoken_segments=[SpokenSegment(display_text="Veja a diferença direta.", spoken_text="Veja a diferença direta.")],
+    )
+    assert sc_chart_versus.act_payload.layout_variant == "split_duel"  # type: ignore[union-attr]
+
+    # 2. Pillow text-screenshot heuristic (without keyword) & hard lock: screenshots NEVER enter FullBleedEditorial
+    ss_path = tmp_path / "imagem_generica.png"
+    img = Image.new("RGB", (800, 500), (255, 255, 255))
+    draw = ImageDraw.Draw(img)
+    for y in range(60, 420, 36):
+        for x in range(60, 700, 18):
+            draw.rectangle([x, y, x + 8, y + 16], fill=(15, 23, 42))
+    img.save(ss_path, format="PNG")
+    meta = inspect_media_file(ss_path, label="Anexo")
+    assert meta["media_type"] == "screenshot"
+    assert is_evidence_media_item({"url": "/media/x.png", "media_type": "portrait", "caption": "Print matéria"}) is True
+
+    ss_scene = ReelsScene(
+        index=1,
+        tag="01",
+        headline="Print bloqueado em full bleed",
+        act_type="FullBleedEditorial",
+        media_images=[{"url": "/media/tweet.png", "media_type": "screenshot"}],
+        spoken_segments=[SpokenSegment(display_text="Veja o texto do comunicado.", spoken_text="Veja o texto do comunicado.")],
+    )
+    assert ss_scene.act_type == "EvidenceSpotlight"
+
+    # Two consecutive screenshot scenes stay EvidenceSpotlight (rotating focus_region) & never become FullBleedEditorial
+    qa_payload = {
+        "reel_preset": "editorial_news",
+        "scenes": [
+            {
+                "index": 1,
+                "tag": "01",
+                "headline": "Print 1",
+                "act_type": "FullBleedEditorial",
+                "media_images": [{"url": "/media/p1.png", "media_type": "screenshot"}],
+                "spoken_segments": [{"display_text": "Primeiro print na tela.", "spoken_text": "Primeiro print na tela."}],
+            },
+            {
+                "index": 2,
+                "tag": "02",
+                "headline": "Print 2",
+                "act_type": "FullBleedEditorial",
+                "media_images": [{"url": "/media/p2.png", "media_type": "screenshot"}],
+                "spoken_segments": [{"display_text": "Segundo print na tela.", "spoken_text": "Segundo print na tela."}],
+            },
+            {
+                "index": 3,
+                "tag": "03",
+                "headline": "Fratura 1",
+                "act_type": "StressFracture",
+                "surface_theme": "dark",
+                "act_payload": {"layout_variant": "pillar_crack", "load_label": "A", "pillar_label": "B", "fracture_risk": "C"},
+                "spoken_segments": [{"display_text": "Pressão estrutural no modelo.", "spoken_text": "Pressão estrutural no modelo."}],
+            },
+            {
+                "index": 4,
+                "tag": "04",
+                "headline": "Dominó 1",
+                "act_type": "DominoChain",
+                "surface_theme": "dark",
+                "act_payload": {"layout_variant": "tilting_row", "blocks": ["A", "B", "C"]},
+                "spoken_segments": [{"display_text": "Efeito em cadeia imediato.", "spoken_text": "Efeito em cadeia imediato."}],
+            },
+            {
+                "index": 5,
+                "tag": "05",
+                "headline": "Fratura 2",
+                "act_type": "StressFracture",
+                "surface_theme": "dark",
+                "act_payload": {"layout_variant": "pillar_crack", "load_label": "X", "pillar_label": "Y", "fracture_risk": "Z"},
+                "spoken_segments": [{"display_text": "Outro ponto de ruptura.", "spoken_text": "Outro ponto de ruptura."}],
+            },
+            {
+                "index": 6,
+                "tag": "06",
+                "headline": "Comente",
+                "act_type": "ClosingCTA",
+                "spoken_segments": [{"display_text": "Segue a Renda Simples.", "spoken_text": "Segue a Renda Simples."}],
+            },
+        ],
+    }
+    fixed, _ = audit_and_autofix_reels_payload(qa_payload)
+    assert fixed["scenes"][0]["act_type"] == "EvidenceSpotlight"
+    assert fixed["scenes"][1]["act_type"] == "EvidenceSpotlight"
+    assert fixed["scenes"][1]["act_payload"]["focus_region"] != fixed["scenes"][0]["act_payload"]["focus_region"]
+    assert fixed["scenes"][2]["act_payload"]["layout_variant"] == "pillar_crack"
+    assert fixed["scenes"][4]["act_payload"]["layout_variant"] == "scale_tilt"
+    surfs = [sc.get("surface_theme", "dark") for sc in fixed["scenes"][:-1]]
+    assert all(surfs[i] != surfs[i + 1] for i in range(len(surfs) - 1))
+
+    # 3. _mock_reels with motion_explainer has zero repeated layout_variant per act_type
+    poup_brief = {
+        "id": 2,
+        "topic": "Manutenção da taxa Selic em 13,75% ao ano: Poupança ou CDB 100% CDI?",
+        "proposal": {
+            "core_thesis": "CDB 100% CDI supera a Poupança com liquidez diária.",
+            "implicit_technical_concepts": ["CDI", "IR regressivo", "FGC"],
+            "recommended_formats": ["reels"],
+            "angles": [{"index": 1, "title": "Comparativo", "hook": "Gancho", "thesis_focus": "Rendimento", "recommended_primary_format": "reels"}],
+        },
+        "selected_angle": 1,
+        "bcb_snapshot": {"selic_meta": 13.75, "cdi_annual": 13.65, "ipca_12m": 4.63, "poupanca_annual_equiv": 8.34, "real_rate_cdi": 8.62, "reference_dates": {}},
+        "math_snapshot": {
+            "inputs": {"principal": 10000.0, "monthly": 0.0, "months": 12},
+            "ir_rate_pct": 17.5,
+            "inflation_baseline_total": 10463.0,
+            "cdb": {"gross_profit": 1365.0, "ir_paid": 238.88, "net_profit": 1126.12, "net_total": 11126.12},
+            "lci": {"net_total": 11228.5, "net_profit": 1228.5},
+            "poupanca": {"net_profit": 834.0, "net_total": 10834.0},
+            "cdb_vs_poupanca_diff": 292.12,
+        },
+    }
+    mock_me = _mock_reels(poup_brief, reel_preset="motion_explainer").model_dump()
+    seen_vars: dict[str, set[str]] = {}
+    for sc in mock_me["scenes"]:
+        ap = sc.get("act_payload") or {}
+        if "layout_variant" in ap:
+            s = seen_vars.setdefault(sc["act_type"], set())
+            assert ap["layout_variant"] not in s, f"Duplicate variant {ap['layout_variant']} for {sc['act_type']}"
+            s.add(ap["layout_variant"])
+
+    # 4. Brief isolation blocks Nvidia/generic unscoped assets from Poupança brief
+    scoped = filter_media_assets_for_brief(
+        [
+            {"id": 1, "brief_id": 8, "label": "Jensen Huang Nvidia", "url": "/media/jensen.jpg", "media_type": "photo"},
+            {"id": 2, "brief_id": None, "label": "Screenshot 2026-11-16 taxa risco", "url": "/media/ss_nvidia.png", "media_type": "screenshot"},
+        ],
+        poup_brief,
+    )
+    assert scoped == []
+
+
+def test_phase3c_caption_hygiene_and_clean_label_boundaries() -> None:
+    from src.render.motion_qa import clean_short_label, sanitize_media_caption
+    from src.script.mock_writers import _trim_words
+
+    # 1. Filename / slug / placeholder captions are stripped
+    for junk in ("jensen_huang_test", "NVIDIA-CHART", "jensen-huang-nvidia", "foto_01.jpg", "Item 1", "Screenshot 2026-11-16"):
+        assert sanitize_media_caption(junk) is None, f"Expected None for {junk}"
+    assert sanitize_media_caption("Jensen Huang") == "Jensen Huang"
+    assert sanitize_media_caption("Comunicado BCB") == "Comunicado BCB"
+
+    # 2. Clean label truncation never leaves unclosed parentheses or dangling connectors
+    cleaned = clean_short_label("risco de pessoa-chave (key man risk)", max_words=4)
+    assert "(" not in cleaned and ")" not in cleaned
+    assert cleaned == "risco de pessoa-chave"
+    assert clean_short_label("risco de pessoa-chave (key", max_words=4) == "risco de pessoa-chave"
+    assert _trim_words("dependência de roadmap de hardware", 4) == "dependência de roadmap."
+
+    # 3. motion_qa strips junk media captions and unclosed parens in act payloads
+    payload = {
+        "reel_preset": "editorial_news",
+        "scenes": [
+            {
+                "index": 1,
+                "tag": "01",
+                "headline": "Evidência",
+                "act_type": "EvidenceSpotlight",
+                "act_payload": {"source_label": "NVIDIA-CHART", "highlight_phrase": "risco de pessoa-chave (key"},
+                "media_images": [{"url": "/media/c.png", "media_type": "chart", "caption": "jensen_huang_test"}],
+                "spoken_segments": [{"display_text": "Veja o dado oficial do documento.", "spoken_text": "Veja o dado oficial do documento."}],
+            },
+            {
+                "index": 2,
+                "tag": "02",
+                "headline": "Ecossistema",
+                "act_type": "MultiImageGrid",
+                "act_payload": {"entity_labels": ["jensen_huang_test", "jensen-huang-nvidia", "Jensen Huang"]},
+                "media_images": [
+                    {"url": "/media/1.jpg", "media_type": "photo", "caption": "jensen_huang_test"},
+                    {"url": "/media/2.jpg", "media_type": "photo", "caption": "jensen-huang-nvidia"},
+                    {"url": "/media/3.jpg", "media_type": "photo", "caption": "Jensen Huang"},
+                ],
+                "spoken_segments": [{"display_text": "Os executivos comentam o cenário.", "spoken_text": "Os executivos comentam o cenário."}],
+            },
+            {
+                "index": 3,
+                "tag": "03",
+                "headline": "Cadeia",
+                "act_type": "DominoChain",
+                "act_payload": {"blocks": ["risco de pessoa-chave (key man)", "dependência de roadmap de hardware", "novo preço"]},
+                "spoken_segments": [{"display_text": "A cadeia reage em sequência.", "spoken_text": "A cadeia reage em sequência."}],
+            },
+            {
+                "index": 4,
+                "tag": "04",
+                "headline": "Comente",
+                "act_type": "ClosingCTA",
+                "spoken_segments": [{"display_text": "Segue a Renda Simples.", "spoken_text": "Segue a Renda Simples."}],
+            },
+        ],
+    }
+    fixed, _ = audit_and_autofix_reels_payload(payload)
+    assert fixed["scenes"][0]["media_images"][0]["caption"] is None
+    assert fixed["scenes"][0]["act_payload"]["source_label"] is None
+    assert "(" not in fixed["scenes"][0]["act_payload"]["highlight_phrase"]
+    assert fixed["scenes"][1]["act_payload"]["entity_labels"] == ["", "", "Jensen Huang"]
+    assert fixed["scenes"][2]["act_payload"]["blocks"][0] == "risco de pessoa-chave"
+    assert fixed["scenes"][2]["act_payload"]["blocks"][1] == "dependência de roadmap"
+
+    # 4. Guidelines include both Phase 3C label hygiene rules
+    guidelines = (PROJECT_ROOT / "config" / "reels_director_guidelines.md").read_text(encoding="utf-8")
+    assert "parênteses longos" in guidelines
+    assert "slug ou nome de arquivo" in guidelines

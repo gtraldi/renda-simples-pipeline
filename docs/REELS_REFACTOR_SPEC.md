@@ -232,3 +232,20 @@ Reaproveitar/evoluir os atos existentes onde já funcionam bem e padronizar todo
 - Quando `image_path` não for fornecido, gerar a imagem editorial via `gemini_client.py` (registrada no `api_monitor.py`) usando um prompt de direção de arte travado na identidade do perfil (estética editorial minimalista, alto contraste, fundo Carbono `#070D17` ou Papel `#F6F5F1`, único acento Verde-Lima `#B6F23C`, zero texto dentro da imagem gerada) e salvar na pasta de mídia do brief.
 - No Remotion (`remotion/src/components/reels/acts/EditorialVisual.tsx`), animar essa arte dentro de um palco blindado usando `CameraKenBurns` + `HighlighterStrike` / `AnimatedStamp` em `action_frame`.
 - Proibido usar os PNGs 3D legados de `assets/props/`.
+
+### Fase 3C — Dinamismo Visual Contínuo, Transições e Higiene de Dados
+**Objetivo:** Eliminar a sensação de "anima em 0,5s e congela por 3,5s", dar profundidade editorial ao fundo e impedir que lixo de metadado/truncamento vaze para o vídeo renderizado.
+
+1. **Movimento Contínuo e Profundidade (`FluidCameraWorld.tsx` + `ReelsComposition.tsx`):**
+   - Adicionar camada de atmosfera editorial discreta e animada atrás dos atos conceituais (dot-grid ou linhas sutis com deslocamento contínuo + halo radial suave no foco, adaptados às superfícies `dark`/`paper`/`lime`).
+   - Aplicar micro-drift contínuo de câmera (`scale 1.00 -> 1.035`) ao longo de 100% da cena para nenhuma tela parecer slide estático.
+   - Isolar cada cena em container com `overflow: hidden` (ou corte seco limpo em inversão de superfície) para impedir que badges da cena seguinte vazem sobre a cena anterior na transição.
+2. **Progressão Viva até o Fim da Cena (proibido congelar após 0,5s):**
+   - `BreakingDataChart`: barras mais esguias (evitando blocos largos quase quadrados), contadores numéricos vivos rolando até o valor final e destaque claro do delta/gap em `action_frame`; em `divergence_curve`, desenhar a trajetória de `M0` a `M12` progressivamente ao longo de ~75% da cena com ponto luminoso na ponta.
+   - `EvidenceSpotlight`: pan & zoom perceptível (`1.00 -> 1.20` com clamp seguro contra corte lateral) + vinheta focada + `HighlighterStrike` em `action_frame`.
+   - `FullBleedEditorial`: `CameraKenBurns` mais visível (`1.00 -> 1.12`), entrada escalonada da manchete e parallax leve entre imagem e texto.
+   - `KineticContrast`: compactar o respiro vertical no `strike_reveal` (sem vazio morto entre badge, bloco central e apoio).
+   - `ClosingCTA`: entrada escalonada (pergunta → lockup `@rendasimplesbrasil` → pulso sutil no CTA em `action_frame`).
+3. **Higiene de Labels e Captions (`config/reels_director_guidelines.md`, `motion_qa.py` e atos TSX):**
+   - Proibido exibir nomes de arquivo ou slugs como legenda de mídia (rejeitar strings com `_`, extensão ou formato slug; omitir a etiqueta se não houver legenda editorial humana).
+   - Proibido truncamento que corte palavras no meio ou deixe parênteses abertos (cortar apenas em fronteira limpa e instruir o roteirista/diretor a usar rótulos curtos sem traduções longas entre parênteses).

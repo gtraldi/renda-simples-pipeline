@@ -183,28 +183,56 @@ export const FluidEditorialSurface: React.FC<{
       : surface === "paper"
         ? "rgba(7, 13, 23, 0.055)"
         : "rgba(255, 255, 255, 0.045)";
-  const shiftX = cameraMove === "pan_right" ? -drift * 28 : drift * 12;
-  const shiftY = cameraMove === "pan_down" ? -drift * 24 : drift * 8;
+  const dotCol =
+    surface === "lime"
+      ? "rgba(7, 13, 23, 0.14)"
+      : surface === "paper"
+        ? "rgba(7, 13, 23, 0.09)"
+        : "rgba(182, 242, 60, 0.11)";
+  const haloCol =
+    surface === "lime"
+      ? "rgba(255, 255, 255, 0.18)"
+      : surface === "paper"
+        ? "rgba(182, 242, 60, 0.10)"
+        : "rgba(182, 242, 60, 0.075)";
+  const shiftX = cameraMove === "pan_right" ? -drift * 34 : drift * 18;
+  const shiftY = cameraMove === "pan_down" ? -drift * 28 : drift * 12;
+  const atmoScale = 1.0 + 0.035 * drift;
+  const haloShiftY = -24 * drift;
 
   return (
     <div style={{ position: "absolute", inset: 0, backgroundColor: bg, overflow: "hidden" }}>
-      {/* Ultra-subtle editorial structural hairlines moving at 0.35x parallax depth */}
+      {/* Subtle animated editorial radial halo (zero bluish glow) */}
       <div
         style={{
           position: "absolute",
-          inset: -40,
-          transform: `translate3d(${shiftX.toFixed(2)}px, ${shiftY.toFixed(2)}px, 0)`,
-          backgroundImage: `linear-gradient(to right, ${lineCol} 1px, transparent 1px)`,
-          backgroundSize: "180px 180px",
+          left: "50%",
+          top: "42%",
+          width: 960,
+          height: 960,
+          borderRadius: "50%",
+          background: `radial-gradient(circle, ${haloCol} 0%, transparent 68%)`,
+          transform: `translate3d(-50%, calc(-50% + ${haloShiftY.toFixed(1)}px), 0) scale(${atmoScale.toFixed(4)})`,
+          pointerEvents: "none",
+        }}
+      />
+      {/* Drifting micro dot-grid + editorial structural hairlines */}
+      <div
+        style={{
+          position: "absolute",
+          inset: -60,
+          transform: `translate3d(${shiftX.toFixed(2)}px, ${shiftY.toFixed(2)}px, 0) scale(${atmoScale.toFixed(4)})`,
+          backgroundImage: `radial-gradient(circle, ${dotCol} 1.25px, transparent 1.25px), linear-gradient(to right, ${lineCol} 1px, transparent 1px)`,
+          backgroundSize: "36px 36px, 180px 180px",
         }}
       />
       {/* Subtle architectural corner accent hairline matching BrandShell */}
       <div
         style={{
           position: "absolute",
-          top: 252,
-          left: 80,
-          right: 80,
+          top: 216,
+          left: 72,
+          right: 72,
           height: 1,
           backgroundColor:
             surface === "paper"
@@ -218,7 +246,7 @@ export const FluidEditorialSurface: React.FC<{
   );
 };
 
-/** Crisp 60fps Video Transition Rig: zero sub-pixel text jitter and zero 80px semi-transparent ghosting. */
+/** Crisp 60fps Video Transition Rig with strict overflow isolation and optional 1.00 -> 1.035 micro-drift. */
 export const CameraRigLayer: React.FC<{
   children: React.ReactNode;
   sceneIdx: number;
@@ -226,9 +254,25 @@ export const CameraRigLayer: React.FC<{
   transition: ReelsTransitionMode;
   exitTransition: ReelsTransitionMode | null;
   cameraMove?: ReelsCameraMove;
-}> = ({ children, sceneIdx, durationFrames, transition, exitTransition }) => {
+  enableMicroDrift?: boolean;
+}> = ({
+  children,
+  sceneIdx,
+  durationFrames,
+  transition,
+  exitTransition,
+  cameraMove = "push_in",
+  enableMicroDrift = true,
+}) => {
   const localFrame = useCurrentFrame();
   const TRANSITION_FRAMES = 10;
+  const safeDur = Math.max(30, durationFrames);
+  const driftT = interpolate(localFrame, [0, safeDur], [0, 1], { extrapolateRight: "clamp" });
+  const driftScale = enableMicroDrift
+    ? cameraMove === "pull_out"
+      ? 1.035 - 0.035 * driftT
+      : 1.0 + 0.035 * driftT
+    : 1;
 
   let tx = 0;
   let ty = 0;
@@ -261,15 +305,17 @@ export const CameraRigLayer: React.FC<{
     }
   }
 
-  const isAnimating = tx !== 0 || ty !== 0 || transScale !== 1;
+  const totalScale = transScale * driftScale;
+  const isAnimating = tx !== 0 || ty !== 0 || totalScale !== 1;
   return (
     <div
       style={{
         position: "absolute",
         inset: 0,
+        overflow: "hidden",
         opacity,
         transform: isAnimating
-          ? `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) scale(${transScale.toFixed(4)})`
+          ? `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) scale(${totalScale.toFixed(4)})`
           : "none",
         transformOrigin: "50% 50%",
         willChange: isAnimating ? "transform, opacity" : "auto",
@@ -315,7 +361,7 @@ export const SmartZeroCropImage: React.FC<{
   const userZoom = typeof image.zoom === "number" && image.zoom > 0 ? Math.max(0.5, Math.min(2.0, image.zoom)) : 1.0;
   const isChartOrLogo = behavior.isChart || behavior.isLogo;
   const isScreenshot = String(image.media_type || "").toLowerCase() === "screenshot";
-  const useContain = isChartOrLogo || userZoom < 0.99;
+  const useContain = isChartOrLogo || isScreenshot || userZoom < 0.99;
 
   const fx = typeof image.focal_x === "number" ? image.focal_x : 50;
   const fy = typeof image.focal_y === "number" ? image.focal_y : imgAr < 1.0 ? 18 : 28;
@@ -334,7 +380,7 @@ export const SmartZeroCropImage: React.FC<{
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          padding: behavior.isLogo ? 20 : 10,
+          padding: behavior.isLogo ? 20 : isScreenshot ? 12 : 10,
         }}
       >
         <Img
@@ -345,35 +391,6 @@ export const SmartZeroCropImage: React.FC<{
             objectFit: "contain",
             transform: `scale(${effScale.toFixed(4)}) translate3d(0, ${motionTranslateY.toFixed(1)}px, 0)`,
             transformOrigin: "50% 50%",
-            willChange: "transform",
-            backfaceVisibility: "hidden",
-          }}
-        />
-      </div>
-    );
-  }
-
-  if (isScreenshot && imgAr < slotAr * 0.85) {
-    return (
-      <div
-        style={{
-          position: "relative",
-          width: "100%",
-          height: "100%",
-          overflow: "hidden",
-          borderRadius,
-          backgroundColor: darkSurface ? PALETTE.carbon : PALETTE.paper,
-        }}
-      >
-        <Img
-          src={resolveMediaSrc(image.url)}
-          style={{
-            width: "100%",
-            height: "100%",
-            objectFit: "cover",
-            objectPosition: `${fx}% ${Math.max(10, Math.min(88, 22 + motionTranslateY * 0.9)).toFixed(1)}%`,
-            transform: `scale(${Math.max(1.04, effScale).toFixed(4)})`,
-            transformOrigin: "50% 25%",
             willChange: "transform",
             backfaceVisibility: "hidden",
           }}

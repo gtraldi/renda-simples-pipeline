@@ -27,6 +27,7 @@ import {
   DisplayWordTiming,
   FONT_DISPLAY,
   PALETTE,
+  REELS_STAGE,
   ReelPreset,
   ReelsActType,
   ReelsCaptionMode,
@@ -243,6 +244,7 @@ const SceneVisualLayer: React.FC<{
   sceneWords: DisplayWordTiming[];
   sceneTiming?: SceneTiming;
   baseDurationFrames: number;
+  enterTransition: ReelsTransitionMode;
   exitTransition: ReelsTransitionMode | null;
   visualStyle: UnifiedVisualStyle;
 }> = ({
@@ -253,9 +255,11 @@ const SceneVisualLayer: React.FC<{
   sceneWords,
   sceneTiming,
   baseDurationFrames,
+  enterTransition,
   exitTransition,
   visualStyle,
 }) => {
+  const localFrame = useCurrentFrame();
   const surface = resolveSceneSurface(scene, visualStyle);
   const darkSurface = surface === "dark";
   const isFullBleed = actType === "FullBleedEditorial";
@@ -263,14 +267,20 @@ const SceneVisualLayer: React.FC<{
   const isSplitStyle = visualStyle === "editorial_split_dark" || visualStyle === "editorial_split";
   const isGrifado = visualStyle === "editorial_grifado";
   const isThreadStyle = visualStyle === "social_thread";
+  const stageT = interpolate(localFrame, [0, Math.max(30, baseDurationFrames)], [0, 1], {
+    extrapolateRight: "clamp",
+  });
+  const stageDriftScale =
+    scene.camera_move === "pull_out" ? 1.035 - 0.035 * stageT : 1.0 + 0.035 * stageT;
 
   return (
     <CameraRigLayer
       sceneIdx={sceneIdx}
       durationFrames={baseDurationFrames}
-      transition={scene.transition}
+      transition={enterTransition}
       exitTransition={exitTransition}
       cameraMove={scene.camera_move || "push_in"}
+      enableMicroDrift={isFullBleed}
     >
       <div style={{ position: "absolute", inset: 0, overflow: "hidden", fontFamily: FONT_DISPLAY }}>
         <FluidEditorialSurface
@@ -310,13 +320,15 @@ const SceneVisualLayer: React.FC<{
           <div
             style={{
               position: "absolute",
-              inset: 0,
-              padding: "265px 80px 540px 80px",
+              top: REELS_STAGE.top,
+              left: REELS_STAGE.left,
+              width: REELS_STAGE.width,
+              height: REELS_STAGE.height,
               display: "flex",
               flexDirection: "column",
-              justifyContent: "center",
-              gap: 22,
-              overflow: "hidden",
+              justifyContent: ownsHeadline ? "center" : "flex-start",
+              gap: 20,
+              overflow: "visible",
             }}
           >
             {isSplitStyle && !ownsHeadline ? (
@@ -331,14 +343,20 @@ const SceneVisualLayer: React.FC<{
                   ? {
                       borderLeft: `3.5px solid ${PALETTE.lime}`,
                       paddingLeft: 24,
+                      flex: 1,
+                      minHeight: 0,
+                      width: "100%",
                       display: "flex",
                       flexDirection: "column",
                       gap: 20,
                     }
                   : {
+                      flex: 1,
+                      minHeight: 0,
+                      width: "100%",
                       display: "flex",
                       flexDirection: "column",
-                      gap: 22,
+                      gap: 20,
                     }
               }
             >
@@ -370,17 +388,30 @@ const SceneVisualLayer: React.FC<{
                 )
               ) : null}
 
-              <ReelsActStage
-                actType={actType}
-                scene={scene}
-                surface={surface}
-                durationFrames={baseDurationFrames}
-                actionFrame={actionFrame}
-                sceneWords={sceneWords}
-                sceneTiming={sceneTiming}
-                visualStyle={visualStyle}
-                sceneIdx={sceneIdx}
-              />
+              <div
+                style={{
+                  flex: 1,
+                  minHeight: 0,
+                  width: "100%",
+                  display: "flex",
+                  flexDirection: "column",
+                  transform: `scale(${stageDriftScale.toFixed(4)})`,
+                  transformOrigin: "50% 50%",
+                  willChange: "transform",
+                }}
+              >
+                <ReelsActStage
+                  actType={actType}
+                  scene={scene}
+                  surface={surface}
+                  durationFrames={baseDurationFrames}
+                  actionFrame={actionFrame}
+                  sceneWords={sceneWords}
+                  sceneTiming={sceneTiming}
+                  visualStyle={visualStyle}
+                  sceneIdx={sceneIdx}
+                />
+              </div>
             </div>
           </div>
         )}
@@ -467,11 +498,24 @@ export const ReelsComposition: React.FC<ReelsVideoCompProps> = ({
         const t = timingByIndex.get(scene.index) || alignment.scenes[idx];
         if (!t) return null;
         const baseDur = Math.max(15, t.end_frame - t.start_frame);
+        const prevScene = idx > 0 ? scenes[idx - 1] : null;
         const nextScene = scenes[idx + 1];
+        const currSurf = resolveSceneSurface(scene, resolvedStyle);
+        const prevSurf = prevScene ? resolveSceneSurface(prevScene, resolvedStyle) : null;
+        const nextSurf = nextScene ? resolveSceneSurface(nextScene, resolvedStyle) : null;
+        const enterTransition: ReelsTransitionMode =
+          prevSurf !== null && prevSurf !== currSurf ? "contrast_flip" : scene.transition;
+        const nextCutsClean =
+          !nextScene || nextScene.transition === "contrast_flip" || (nextSurf !== null && nextSurf !== currSurf);
         const exitPad =
-          nextScene && nextScene.transition !== "contrast_flip" && t.end_frame < durationInFrames
+          !nextCutsClean && t.end_frame < durationInFrames
             ? Math.min(TRANSITION_FRAMES, durationInFrames - t.end_frame)
             : 0;
+        const exitTransition: ReelsTransitionMode | null = !nextScene
+          ? null
+          : nextCutsClean
+            ? "contrast_flip"
+            : nextScene.transition;
         const sceneWords = alignment.display_words.filter((w) => w.scene_index === scene.index);
         const actType = resolveSceneActType(scene);
         const actionFrame = resolveActionFrame(t, sceneWords, baseDur, scene.action_word, fps);
@@ -491,17 +535,20 @@ export const ReelsComposition: React.FC<ReelsVideoCompProps> = ({
               </Sequence>
             ) : null}
             <Sequence from={t.start_frame} durationInFrames={baseDur + exitPad}>
-              <SceneVisualLayer
-                scene={scene}
-                actType={actType}
-                actionFrame={actionFrame}
-                sceneIdx={idx}
-                sceneWords={sceneWords}
-                sceneTiming={t}
-                baseDurationFrames={baseDur}
-                exitTransition={nextScene ? nextScene.transition : null}
-                visualStyle={resolvedStyle}
-              />
+              <div style={{ position: "absolute", inset: 0, overflow: "hidden" }}>
+                <SceneVisualLayer
+                  scene={scene}
+                  actType={actType}
+                  actionFrame={actionFrame}
+                  sceneIdx={idx}
+                  sceneWords={sceneWords}
+                  sceneTiming={t}
+                  baseDurationFrames={baseDur}
+                  enterTransition={enterTransition}
+                  exitTransition={exitTransition}
+                  visualStyle={resolvedStyle}
+                />
+              </div>
             </Sequence>
           </React.Fragment>
         );
@@ -517,9 +564,9 @@ export const ReelsComposition: React.FC<ReelsVideoCompProps> = ({
       <div
         style={{
           position: "absolute",
-          top: 192,
-          left: 80,
-          right: 80,
+          top: 176,
+          left: REELS_STAGE.left,
+          right: REELS_STAGE.right,
           zIndex: 40,
           display: "flex",
           justifyContent: "space-between",
@@ -574,8 +621,8 @@ export const ReelsComposition: React.FC<ReelsVideoCompProps> = ({
         style={{
           position: "absolute",
           bottom: 385,
-          left: 80,
-          right: 80,
+          left: REELS_STAGE.left,
+          right: REELS_STAGE.right,
           zIndex: 40,
           display: "flex",
           flexDirection: "column",

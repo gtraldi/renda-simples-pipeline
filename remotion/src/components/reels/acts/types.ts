@@ -23,6 +23,40 @@ import {
 } from "../../../theme/tokens";
 import { cleanMediaCaption, prefersContainFit } from "../../DynamicVisuals";
 
+/** Rejects filenames, slugs, hashes, and placeholder strings so raw metadata never renders on screen. */
+export function sanitizeEditorialCaption(raw?: string | null): string {
+  const s = String(raw || "").replace(/\s+/g, " ").trim();
+  if (!s) return "";
+  if (s.includes("_") || /\.(?:jpe?g|png|webp|gif|svg|bmp|avif)\b/i.test(s)) return "";
+  if (!s.includes(" ") && s.includes("-")) return "";
+  if (/[a-f0-9]{8,}/i.test(s)) return "";
+  if (/^(?:screenshot|captura|screen\s*shot|img|image|photo|foto|print|upload|pasted|whatsapp|media|auto|gettyimages|item\s+\d+)\b/i.test(s)) {
+    return "";
+  }
+  if (/\btest\b/i.test(s)) return "";
+  return s;
+}
+
+/** Strips unclosed parentheses and truncates strictly on word boundaries (never mid-word). */
+export function sanitizeShortText(raw?: string | null, maxChars = 26): string {
+  let s = String(raw || "").replace(/\s+/g, " ").trim();
+  if (!s) return "";
+  const withoutParens = s.replace(/\s*\([^)]*\)/g, "").trim();
+  if (withoutParens.split(/\s+/).filter(Boolean).length >= 2) {
+    s = withoutParens;
+  }
+  s = s.replace(/\s*\([^)]*$/g, "").trim();
+  if (s.length <= maxChars) return s.replace(/[,;:\-(]+$/g, "").trim();
+  const words = s.split(/\s+/);
+  let out = "";
+  for (const w of words) {
+    const next = out ? `${out} ${w}` : w;
+    if (next.length > maxChars && out) break;
+    out = next;
+  }
+  return out.replace(/[,;:\-(]+$/g, "").trim();
+}
+
 export interface ReelsActProps<TPayload = ReelsActPayload> {
   scene: ReelsSceneData;
   payload: TPayload;
@@ -112,6 +146,9 @@ export function resolveSceneActType(scene: ReelsSceneData): ReelsActType {
     if (imgs.length >= 2 && scene.act_type !== "ClosingCTA") {
       return "MultiImageGrid";
     }
+    if (scene.act_type === "FullBleedEditorial" && imgs.length === 1 && prefersContainFit(imgs[0])) {
+      return "EvidenceSpotlight";
+    }
     return scene.act_type;
   }
 
@@ -155,11 +192,12 @@ export function resolveActPayload(actType: ReelsActType, scene: ReelsSceneData):
           scene.sub_label ||
           null,
         source_label:
-          raw.source_label ||
-          scene.news_clipping?.outlet ||
-          scene.social_quote?.author_name ||
-          (imgs[0]?.caption ? cleanMediaCaption(imgs[0].caption) : null) ||
-          null,
+          sanitizeEditorialCaption(
+            raw.source_label ||
+              scene.news_clipping?.outlet ||
+              scene.social_quote?.author_name ||
+              (imgs[0]?.caption ? cleanMediaCaption(imgs[0].caption) : null),
+          ) || null,
       };
       return p;
     }
@@ -168,8 +206,8 @@ export function resolveActPayload(actType: ReelsActType, scene: ReelsSceneData):
       const p: MultiImageGridSpec = {
         entity_labels:
           Array.isArray(raw.entity_labels) && raw.entity_labels.length > 0
-            ? raw.entity_labels
-            : imgs.slice(0, 4).map((m, idx) => cleanMediaCaption(m.caption) || `Item ${idx + 1}`),
+            ? raw.entity_labels.map((lbl: any) => sanitizeEditorialCaption(String(lbl || "")))
+            : imgs.slice(0, 4).map((m) => sanitizeEditorialCaption(cleanMediaCaption(m.caption))),
       };
       return p;
     }
@@ -180,6 +218,7 @@ export function resolveActPayload(actType: ReelsActType, scene: ReelsSceneData):
         false_premise: raw.false_premise ?? (scene.sub_label && lines.length === 0 ? scene.sub_label : null),
         true_premise: raw.true_premise || lines.join(" ") || String(vd.quote || scene.headline || ""),
         strike_style: raw.strike_style || (raw.false_premise ? "danger_strike" : "highlighter"),
+        layout_variant: raw.layout_variant || "strike_reveal",
       };
       return p;
     }
@@ -195,6 +234,7 @@ export function resolveActPayload(actType: ReelsActType, scene: ReelsSceneData):
       const p: DominoChainSpec = {
         blocks: blocks.slice(0, 4),
         impact_label: raw.impact_label ?? scene.highlight_value ?? scene.sub_label ?? null,
+        layout_variant: raw.layout_variant || "tilting_row",
       };
       return p;
     }
@@ -205,6 +245,7 @@ export function resolveActPayload(actType: ReelsActType, scene: ReelsSceneData):
         pillar_label: raw.pillar_label || scene.sub_label || "Estrutura",
         fracture_risk: raw.fracture_risk || "Ponto crítico",
         accent_tone: raw.accent_tone === "lime" ? "lime" : "danger_rose",
+        layout_variant: raw.layout_variant || "pillar_crack",
       };
       return p;
     }
@@ -246,8 +287,11 @@ export function resolveActPayload(actType: ReelsActType, scene: ReelsSceneData):
       const inferredKind =
         raw.chart_kind ||
         (vd.left_label || vd.nominal_label ? "versus" : Array.isArray(vd.items) ? "bars" : "line");
+      const defaultVariant =
+        inferredKind === "versus" ? "split_duel" : inferredKind === "bars" ? "vertical_bars" : "divergence_curve";
       const p: BreakingDataChartSpec = {
         chart_kind: inferredKind,
+        layout_variant: raw.layout_variant || defaultVariant,
         unit: raw.unit ?? vd.unit ?? "%",
         points: pts.slice(0, 8),
         secondary_points: secPts.slice(0, 8),

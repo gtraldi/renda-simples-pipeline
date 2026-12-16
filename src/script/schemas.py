@@ -5,6 +5,7 @@ from typing import Any, Literal, Optional, Union
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from src.data.media_inspector import is_evidence_media_item
 from src.script.phonetic_normalizer import normalize_spoken_text
 
 
@@ -590,15 +591,42 @@ class MultiImageGridSpec(BaseModel):
     entity_labels: list[str] = Field(default_factory=list, max_length=4)
 
 
+BreakingDataChartVariant = Literal["vertical_bars", "divergence_curve", "split_duel"]
+KineticContrastVariant = Literal["strike_reveal", "split_contrast", "monumental_stat"]
+DominoChainVariant = Literal["tilting_row", "vertical_cascade"]
+StressFractureVariant = Literal["pillar_crack", "scale_tilt"]
+
+ACT_LAYOUT_VARIANTS: dict[str, tuple[str, ...]] = {
+    "BreakingDataChart": ("vertical_bars", "divergence_curve", "split_duel"),
+    "KineticContrast": ("strike_reveal", "split_contrast", "monumental_stat"),
+    "DominoChain": ("tilting_row", "vertical_cascade"),
+    "StressFracture": ("pillar_crack", "scale_tilt"),
+}
+
+
 class KineticContrastSpec(BaseModel):
     false_premise: Optional[str] = None
     true_premise: str = ""
     strike_style: Literal["highlighter", "danger_strike", "none"] = "danger_strike"
+    layout_variant: KineticContrastVariant = "strike_reveal"
+
+    @field_validator("layout_variant", mode="before")
+    @classmethod
+    def _coerce_layout_variant(cls, v: Any) -> str:
+        s = str(v or "").strip()
+        return s if s in ACT_LAYOUT_VARIANTS["KineticContrast"] else "strike_reveal"
 
 
 class DominoChainSpec(BaseModel):
     blocks: list[str] = Field(default_factory=list, max_length=4)
     impact_label: Optional[str] = None
+    layout_variant: DominoChainVariant = "tilting_row"
+
+    @field_validator("layout_variant", mode="before")
+    @classmethod
+    def _coerce_layout_variant(cls, v: Any) -> str:
+        s = str(v or "").strip()
+        return s if s in ACT_LAYOUT_VARIANTS["DominoChain"] else "tilting_row"
 
 
 class StressFractureSpec(BaseModel):
@@ -606,6 +634,13 @@ class StressFractureSpec(BaseModel):
     pillar_label: str = ""
     fracture_risk: str = ""
     accent_tone: Literal["danger_rose", "lime"] = "danger_rose"
+    layout_variant: StressFractureVariant = "pillar_crack"
+
+    @field_validator("layout_variant", mode="before")
+    @classmethod
+    def _coerce_layout_variant(cls, v: Any) -> str:
+        s = str(v or "").strip()
+        return s if s in ACT_LAYOUT_VARIANTS["StressFracture"] else "pillar_crack"
 
 
 class ChartPointSpec(BaseModel):
@@ -617,10 +652,28 @@ class ChartPointSpec(BaseModel):
 
 class BreakingDataChartSpec(BaseModel):
     chart_kind: Literal["line", "bars", "versus"] = "line"
+    layout_variant: Optional[BreakingDataChartVariant] = None
     unit: str = "%"
     points: list[ChartPointSpec] = Field(default_factory=list, max_length=8)
     secondary_points: list[ChartPointSpec] = Field(default_factory=list, max_length=8)
     inflection_label: Optional[str] = None
+
+    @field_validator("layout_variant", mode="before")
+    @classmethod
+    def _coerce_layout_variant(cls, v: Any) -> Optional[str]:
+        s = str(v or "").strip()
+        return s if s in ACT_LAYOUT_VARIANTS["BreakingDataChart"] else None
+
+    @model_validator(mode="after")
+    def _resolve_default_layout_variant(self) -> "BreakingDataChartSpec":
+        if self.layout_variant is None:
+            if self.chart_kind == "versus":
+                self.layout_variant = "split_duel"
+            elif self.chart_kind == "bars":
+                self.layout_variant = "vertical_bars"
+            else:
+                self.layout_variant = "divergence_curve"
+        return self
 
 
 class TerminalRiskRowSpec(BaseModel):
@@ -700,17 +753,17 @@ _LEGACY_COMPONENT_TO_ACT: dict[str, ReelsActType] = {
 
 def resolve_act_type_for_scene(data: dict[str, Any]) -> ReelsActType:
     raw_act = str(data.get("act_type") or "").strip()
+    imgs = [m for m in (data.get("media_images") or []) if isinstance(m, dict) and m.get("url")]
     if raw_act in ACT_SPEC_BY_TYPE:
+        if raw_act == "FullBleedEditorial" and len(imgs) == 1 and is_evidence_media_item(imgs[0]):
+            return "EvidenceSpotlight"
         return raw_act  # type: ignore[return-value]
     comp = str(data.get("visual_component") or "").strip()
-    imgs = [m for m in (data.get("media_images") or []) if isinstance(m, dict) and m.get("url")]
     if comp == "GenerativeMotion" and len(imgs) == 1:
         comp = "FullBleedEditorial"
     mapped = _LEGACY_COMPONENT_TO_ACT.get(comp, "KineticContrast")
-    if mapped == "FullBleedEditorial" and len(imgs) == 1:
-        mtype = str(imgs[0].get("media_type") or "").lower()
-        if mtype in ("screenshot", "chart", "logo") or imgs[0].get("fit_mode") == "contain":
-            return "EvidenceSpotlight"
+    if mapped == "FullBleedEditorial" and len(imgs) == 1 and is_evidence_media_item(imgs[0]):
+        return "EvidenceSpotlight"
     return mapped
 
 

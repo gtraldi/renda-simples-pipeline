@@ -6,6 +6,7 @@ from typing import Any, Literal, Optional
 from pydantic import BaseModel, Field
 
 from src.script.schemas import (
+    ACT_LAYOUT_VARIANTS,
     ACT_SPEC_BY_TYPE,
     SfxCue,
     infer_reel_preset_from_scenes,
@@ -39,6 +40,7 @@ class SceneActDirection(BaseModel):
     act_type: DirectedActType
     action_word: Optional[str] = None
     sfx_cue: SfxCue = "pop"
+    surface_theme: Optional[Literal["dark", "paper", "lime"]] = None
     act_payload: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -50,17 +52,18 @@ _DIRECTOR_SYSTEM_PROMPT = """Você é o Diretor de Arte de Motion Editorial do p
 Sua missão é selecionar atos tipados do catálogo fechado para cenas conceituais (sem mídia anexada), mantendo identidade Carbono (#070D17), Papel (#F6F5F1) e Lima (#B6F23C).
 
 CATÁLOGO DE ATOS PERMITIDOS (nunca use coordenadas x/y/w nem diagramas livres):
-- `KineticContrast`: tese em tela cheia com `false_premise` riscada e `true_premise` revelada na `action_word`.
-- `DominoChain`: `blocks` (3 a 4 substantivos reais do tema) que tombam em cascata na `action_word` + `impact_label`.
-- `StressFracture`: `load_label`, `pillar_label`, `fracture_risk` e `accent_tone` (`danger_rose` ou `lime`).
-- `BreakingDataChart`: `chart_kind` (`line`|`bars`|`versus`), `unit`, `points` (e opcional `secondary_points`), `inflection_label` — APENAS com números reais do brief/fala.
+- `KineticContrast`: tese em tela cheia com `false_premise` riscada e `true_premise` revelada na `action_word`; `layout_variant`: `strike_reveal` | `split_contrast` | `monumental_stat`.
+- `DominoChain`: `blocks` (3 a 4 substantivos reais do tema) que tombam em cascata na `action_word` + `impact_label`; `layout_variant`: `tilting_row` | `vertical_cascade`.
+- `StressFracture`: `load_label`, `pillar_label`, `fracture_risk` e `accent_tone` (`danger_rose` ou `lime`); `layout_variant`: `pillar_crack` | `scale_tilt`.
+- `BreakingDataChart`: `chart_kind` (`line`|`bars`|`versus`), `layout_variant` (`vertical_bars`|`divergence_curve`|`split_duel`), `unit`, `points` (e opcional `secondary_points`), `inflection_label` — APENAS com números reais do brief/fala.
 - `TerminalRiskPanel`: `panel_title`, `rows` (`[{label, status, severity}]` com escala qualitativa quando não houver % factual) e `intensity_label`.
 
 REGRAS OBRIGATÓRIAS:
 1. NUNCA repita o mesmo `act_type` em cenas consecutivas.
-2. NUNCA invente percentuais ou números ausentes do brief ou da fala.
-3. Escolha `action_word` exata da fala (`spoken_text`), NUNCA nas 2 últimas palavras.
-4. Defina `sfx_cue` coerente (`pop` para impacto/carimbo/fratura, `tick` para dados/painel, `whoosh` para fluxo).
+2. Alterne `layout_variant` e `surface_theme` (`dark`, `paper`, `lime`) para nunca repetir a mesma composição visual no mesmo vídeo.
+3. NUNCA invente percentuais ou números ausentes do brief ou da fala.
+4. Escolha `action_word` exata da fala (`spoken_text`), NUNCA nas 2 últimas palavras.
+5. Defina `sfx_cue` coerente (`pop` para impacto/carimbo/fratura, `tick` para dados/painel, `whoosh` para fluxo).
 Retorne APENAS JSON compatível com ReelsDirectionBatch."""
 
 
@@ -187,5 +190,32 @@ def direct_reels_scenes(
         sc["action_word"] = sanitize_action_word(patch.action_word, spoken, fallback_pick=True)
         sc["sfx_cue"] = patch.sfx_cue
         sc["sfx"] = patch.sfx_cue
+        if patch.surface_theme in ("dark", "paper", "lime"):
+            sc["surface_theme"] = patch.surface_theme
+
+    # Ensure distinct layout_variant per act_type and alternating surfaces across directed scenes
+    used_variants: dict[str, set[str]] = {}
+    prev_surface: Optional[str] = None
+    for idx, sc in enumerate(scenes):
+        if idx >= last_idx or not isinstance(sc, dict):
+            continue
+        act_t = str(sc.get("act_type") or sc.get("visual_component") or "")
+        variants = ACT_LAYOUT_VARIANTS.get(act_t)
+        ap = sc.get("act_payload")
+        if variants and isinstance(ap, dict):
+            seen = used_variants.setdefault(act_t, set())
+            cur_v = ap.get("layout_variant") or variants[0]
+            if cur_v in seen:
+                cur_v = next((v for v in variants if v not in seen), cur_v)
+                ap["layout_variant"] = cur_v
+            seen.add(cur_v)
+        if not scene_has_preserved_media(sc):
+            surf = str(sc.get("surface_theme") or "dark")
+            if surf == "auto":
+                surf = "dark"
+            if prev_surface is not None and surf == prev_surface:
+                surf = "paper" if prev_surface == "dark" else "dark"
+                sc["surface_theme"] = surf
+            prev_surface = surf
 
     return payload

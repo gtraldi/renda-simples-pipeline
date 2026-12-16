@@ -3,6 +3,8 @@ from __future__ import annotations
 import re
 from typing import Any, Optional
 
+from src.data.media_inspector import is_evidence_media_item
+from src.render.motion_qa import clean_short_label, sanitize_media_caption
 from src.script.schemas import (
     CarouselDeck,
     CarouselSlide,
@@ -329,33 +331,26 @@ def _mock_reels(
         for a in bank_assets
         if a.get("url")
     ]
-    evidence_items = [
-        m for m in media_items if str(m.get("media_type") or "").lower() in ("screenshot", "chart", "logo")
-    ]
-    photo_items = [m for m in media_items if m not in evidence_items]
+    evidence_items = [m for m in media_items if is_evidence_media_item(m)]
+    photo_items = [m for m in media_items if not is_evidence_media_item(m)]
     use_media = resolved_preset == "editorial_news" and len(media_items) > 0
-    photo_primary = [photo_items[0]] if photo_items else (media_items[:1] if use_media else [])
+    photo_primary = [photo_items[0]] if photo_items else []
     photo_secondary = [photo_items[1]] if len(photo_items) >= 2 else photo_primary
-    evidence_primary = (
-        [evidence_items[0]]
-        if evidence_items
-        else (
-            [{**media_items[1], "fit_mode": "contain"}]
-            if len(media_items) >= 2
-            else ([{**media_items[0], "fit_mode": "contain"}] if use_media else [])
-        )
-    )
+    evidence_primary = [evidence_items[0]] if evidence_items else []
     multi_imgs = media_items[:4] if (use_media and len(media_items) >= 2) else photo_primary
 
     def _s1_act() -> tuple[str, dict[str, Any], list[dict[str, Any]]]:
         if use_media and photo_primary:
             return ("FullBleedEditorial", {"stamp_text": "ALERTA", "highlight_mode": "stamp", "focal_y": 20}, photo_primary)
+        if use_media and evidence_primary:
+            return ("EvidenceSpotlight", {"focus_region": "top", "highlight_phrase": f"Diferença de {_brl(diff)}"}, evidence_primary)
         return (
             "KineticContrast",
             {
                 "false_premise": "Poupança protege seu dinheiro",
                 "true_premise": f"Você deixa {_brl(diff)} na mesa",
                 "strike_style": "danger_strike",
+                "layout_variant": "strike_reveal",
             },
             [],
         )
@@ -379,6 +374,7 @@ def _mock_reels(
         "BreakingDataChart",
         {
             "chart_kind": "bars",
+            "layout_variant": "vertical_bars",
             "unit": "R$",
             "points": [
                 {"label": "Poupança", "value": round(poup["net_total"], 2), "display_value": _brl(poup["net_total"])},
@@ -389,13 +385,14 @@ def _mock_reels(
     )
     s4_type, s4_payload, s4_imgs = _media_or_act(
         "MultiImageGrid" if len(multi_imgs) >= 2 else "FullBleedEditorial",
-        {"entity_labels": [str(m.get("caption") or f"Item {i + 1}") for i, m in enumerate(multi_imgs)]}
+        {"entity_labels": [sanitize_media_caption(m.get("caption")) or "" for m in multi_imgs]}
         if len(multi_imgs) >= 2
         else {"stamp_text": _pct(rates["selic_meta"]), "highlight_mode": "stamp", "focal_y": 20},
         multi_imgs,
         "BreakingDataChart",
         {
             "chart_kind": "line",
+            "layout_variant": "divergence_curve",
             "unit": "R$",
             "points": [
                 {"label": "M0", "value": round(inp["principal"], 2)},
@@ -409,7 +406,7 @@ def _mock_reels(
                 {"label": f"M{max(2, (inp['months'] * 2) // 3)}", "value": round(inp["principal"] + poup["net_profit"] * 0.65, 2)},
                 {"label": f"M{inp['months']}", "value": round(poup["net_total"], 2)},
             ],
-            "inflection_label": _brl(cdb["net_total"]),
+            "inflection_label": f"+{_brl(diff)}",
         },
     )
     s6_type, s6_payload, s6_imgs = _media_or_act(
@@ -417,21 +414,36 @@ def _mock_reels(
         {"stamp_text": "PERDA REAL", "highlight_mode": "highlighter", "focal_y": 20},
         photo_secondary,
         "KineticContrast",
-        {"false_premise": "Saldo parado protege", "true_premise": "Inflação corrói ganho", "strike_style": "danger_strike"},
+        {
+            "false_premise": "Saldo parado protege",
+            "true_premise": "Inflação corrói ganho",
+            "strike_style": "danger_strike",
+            "layout_variant": "split_contrast",
+        },
     )
     s7_type, s7_payload, s7_imgs = _media_or_act(
         "EvidenceSpotlight",
         {"focus_region": "bottom", "highlight_phrase": f"IR de {_pct_trim(sim['ir_rate_pct'])} só no lucro"},
         evidence_primary,
         "DominoChain",
-        {"blocks": ["IR só no lucro", "Liquidez D+0", "Saldo maior"], "impact_label": _brl(cdb["net_total"])},
+        {
+            "blocks": ["IR só no lucro", "Liquidez D+0", "Saldo maior"],
+            "impact_label": _brl(cdb["net_total"]),
+            "layout_variant": "vertical_cascade",
+        },
     )
     s9_type, s9_payload, s9_imgs = _media_or_act(
         "FullBleedEditorial",
         {"stamp_text": "FGC", "highlight_mode": "stamp", "focal_y": 20},
         photo_primary,
         "StressFracture",
-        {"load_label": "Imprevistos", "pillar_label": "Reserva D+0", "fracture_risk": "Cobertura FGC", "accent_tone": "lime"},
+        {
+            "load_label": "Imprevistos",
+            "pillar_label": "Reserva D+0",
+            "fracture_risk": "Cobertura FGC",
+            "accent_tone": "lime",
+            "layout_variant": "scale_tilt",
+        },
     )
 
     scenes = [
@@ -469,6 +481,7 @@ def _mock_reels(
             action_word="líquidos",
             sfx_cue="tick",
             media_images=s2_imgs,
+            surface_theme="dark" if s2_imgs else "paper",
             transition="camera_pan",
             spoken_segments=[
                 SpokenSegment(
@@ -484,11 +497,11 @@ def _mock_reels(
             highlight_value="Teto legal",
             sub_label="Regra acima de 8,5% ao ano",
             act_type="DominoChain",
-            act_payload={"blocks": ["Selic > 8,5%", "Teto da Poupança", "CDI acompanha"], "impact_label": f"+{_brl(diff)}"},
+            act_payload={"blocks": ["Selic > 8,5%", "Teto da Poupança", "CDI acompanha"], "impact_label": f"+{_brl(diff)}", "layout_variant": "tilting_row"},
             action_word="trava",
             sfx_cue="pop",
             transition="camera_pan",
-            surface_theme="paper",
+            surface_theme="paper" if s2_imgs else "dark",
             spoken_segments=[
                 SpokenSegment(
                     display_text="Acima de oito e meio, ela trava.",
@@ -511,6 +524,7 @@ def _mock_reels(
             action_word="Selic",
             sfx_cue="tick",
             media_images=s4_imgs,
+            surface_theme="paper",
             transition="camera_pan",
             spoken_segments=[
                 SpokenSegment(
@@ -531,9 +545,11 @@ def _mock_reels(
                 "pillar_label": "Saldo na Poupança",
                 "fracture_risk": "Ganho real apertado",
                 "accent_tone": "danger_rose",
+                "layout_variant": "pillar_crack",
             },
             action_word="pressiona",
             sfx_cue="pop",
+            surface_theme="dark",
             transition="push",
             spoken_segments=[
                 SpokenSegment(
@@ -554,7 +570,7 @@ def _mock_reels(
             sfx_cue="pop",
             media_images=s6_imgs,
             transition="contrast_flip",
-            surface_theme="paper",
+            surface_theme="lime",
             spoken_segments=[
                 SpokenSegment(
                     display_text="Saldo parado não é proteção; é perda silenciosa no bolso.",
@@ -573,6 +589,7 @@ def _mock_reels(
             action_word="imposto",
             sfx_cue="whoosh",
             media_images=s7_imgs,
+            surface_theme="dark",
             transition="camera_pan",
             spoken_segments=[
                 SpokenSegment(
@@ -599,6 +616,7 @@ def _mock_reels(
             },
             action_word="líquido",
             sfx_cue="tick",
+            surface_theme="paper",
             transition="dissolve",
             spoken_segments=[
                 SpokenSegment(
@@ -672,20 +690,13 @@ def _mock_reels(
     )
 
 
-_TRAILING_CONNECTORS = {
-    "e", "ou", "de", "da", "do", "das", "dos", "em", "no", "na", "nos", "nas",
-    "com", "para", "por", "a", "o", "as", "os", "ao", "aos", "à", "às", "vs", "vs.",
-}
-
-
 def _trim_words(text: str, max_words: int) -> str:
-    words = text.strip().split()
-    if len(words) <= max_words:
-        return text.strip()
-    sliced = words[:max_words]
-    while len(sliced) > 2 and sliced[-1].rstrip(",.;:").lower() in _TRAILING_CONNECTORS:
-        sliced.pop()
-    return " ".join(sliced).rstrip(",.;:") + "."
+    cleaned = clean_short_label(text, max_words=max_words)
+    if not cleaned:
+        return ""
+    if len(cleaned.split()) < len(text.strip().split()) and not cleaned.endswith((".", "!", "?")):
+        return cleaned + "."
+    return cleaned
 
 
 def _category_step_titles(topic: str, category: str) -> tuple[str, str, str]:
@@ -996,22 +1007,12 @@ def _mock_general_reels(
         for a in bank_assets
         if a.get("url")
     ]
-    evidence_items = [
-        m for m in media_items if str(m.get("media_type") or "").lower() in ("screenshot", "chart", "logo")
-    ]
-    photo_items = [m for m in media_items if m not in evidence_items]
+    evidence_items = [m for m in media_items if is_evidence_media_item(m)]
+    photo_items = [m for m in media_items if not is_evidence_media_item(m)]
     use_editorial_media = reel_preset == "editorial_news" and len(media_items) > 0
-    photo_primary = [photo_items[0]] if photo_items else (media_items[:1] if use_editorial_media else [])
+    photo_primary = [photo_items[0]] if photo_items else []
     photo_secondary = [photo_items[1]] if len(photo_items) >= 2 else photo_primary
-    evidence_primary = (
-        [evidence_items[0]]
-        if evidence_items
-        else (
-            [{**media_items[1], "fit_mode": "contain"}]
-            if len(media_items) >= 2
-            else ([{**media_items[0], "fit_mode": "contain"}] if use_editorial_media else [])
-        )
-    )
+    evidence_primary = [evidence_items[0]] if evidence_items else []
     multi_imgs = media_items[:4] if (use_editorial_media and len(media_items) >= 2) else photo_primary
 
     def _pick(act_media: str, payload_media: dict[str, Any], imgs: list[dict[str, Any]], act_fb: str, payload_fb: dict[str, Any]) -> tuple[str, dict[str, Any], list[dict[str, Any]]]:
@@ -1023,45 +1024,49 @@ def _mock_general_reels(
         "FullBleedEditorial",
         {"stamp_text": "EM FOCO", "highlight_mode": "stamp", "focal_y": 20},
         photo_primary,
-        "KineticContrast",
-        {"false_premise": "Manchete explica tudo", "true_premise": _trim_words(topic, 6), "strike_style": "danger_strike"},
+        "EvidenceSpotlight" if (use_editorial_media and evidence_primary) else "KineticContrast",
+        {"focus_region": "top", "highlight_phrase": _trim_words(topic, 6)}
+        if (use_editorial_media and evidence_primary)
+        else {"false_premise": "Manchete explica tudo", "true_premise": _trim_words(topic, 6), "strike_style": "danger_strike", "layout_variant": "strike_reveal"},
     )
+    if use_editorial_media and not photo_primary and evidence_primary:
+        m1 = evidence_primary
     a2, p2, m2 = _pick(
         "EvidenceSpotlight",
         {"focus_region": "top", "highlight_phrase": _trim_words(concepts[0], 5)},
         evidence_primary,
         "StressFracture",
-        {"load_label": _trim_words(concepts[0], 4), "pillar_label": "Base operacional", "fracture_risk": "Pressão inicial", "accent_tone": "danger_rose"},
+        {"load_label": _trim_words(concepts[0], 4), "pillar_label": "Base operacional", "fracture_risk": "Pressão inicial", "accent_tone": "danger_rose", "layout_variant": "pillar_crack"},
     )
     a4, p4, m4 = _pick(
         "MultiImageGrid" if len(multi_imgs) >= 2 else "FullBleedEditorial",
-        {"entity_labels": [str(m.get("caption") or f"Item {i + 1}") for i, m in enumerate(multi_imgs)]}
+        {"entity_labels": [sanitize_media_caption(m.get("caption")) or "" for m in multi_imgs]}
         if len(multi_imgs) >= 2
         else {"stamp_text": "SETOR", "highlight_mode": "highlighter", "focal_y": 20},
         multi_imgs,
         "KineticContrast",
-        {"false_premise": "Impacto isolado", "true_premise": "Efeito em todo o setor", "strike_style": "highlighter"},
+        {"false_premise": "Impacto isolado", "true_premise": "Efeito em todo o setor", "strike_style": "highlighter", "layout_variant": "split_contrast"},
     )
     a5, p5, m5 = _pick(
         "FullBleedEditorial",
         {"stamp_text": "AJUSTE", "highlight_mode": "stamp", "focal_y": 20},
         photo_secondary,
         "StressFracture",
-        {"load_label": "Incerteza", "pillar_label": _trim_words(concepts[1] if len(concepts) > 1 else "Margem", 4), "fracture_risk": "Reajuste rápido", "accent_tone": "danger_rose"},
+        {"load_label": "Incerteza", "pillar_label": _trim_words(concepts[1] if len(concepts) > 1 else "Margem", 4), "fracture_risk": "Reajuste rápido", "accent_tone": "danger_rose", "layout_variant": "scale_tilt"},
     )
     a6, p6, m6 = _pick(
         "EvidenceSpotlight",
         {"focus_region": "bottom", "highlight_phrase": _trim_words(concepts[1] if len(concepts) > 1 else concepts[0], 5)},
         evidence_primary,
         "DominoChain",
-        {"blocks": ["Pressão no caixa", "Revisão de risco", "Novo preço"], "impact_label": "Curto prazo"},
+        {"blocks": ["Pressão no caixa", "Revisão de risco", "Novo preço"], "impact_label": "Curto prazo", "layout_variant": "vertical_cascade"},
     )
     a8, p8, m8 = _pick(
         "FullBleedEditorial",
         {"stamp_text": "MÉTODO", "highlight_mode": "stamp", "focal_y": 20},
         photo_primary,
         "KineticContrast",
-        {"false_premise": "Reagir ao susto", "true_premise": "Separar sinal de ruído", "strike_style": "highlighter"},
+        {"false_premise": "Reagir ao susto", "true_premise": "Separar sinal de ruído", "strike_style": "highlighter", "layout_variant": "monumental_stat"},
     )
 
     scenes = [
@@ -1117,6 +1122,7 @@ def _mock_general_reels(
             act_payload={
                 "blocks": [_trim_words(c, 4) for c in concepts[:3]],
                 "impact_label": "Reflexo no preço",
+                "layout_variant": "tilting_row",
             },
             action_word="gatilho",
             sfx_cue="pop",
@@ -1208,6 +1214,7 @@ def _mock_general_reels(
             },
             action_word="sinais",
             sfx_cue="tick",
+            surface_theme="paper",
             transition="push",
             spoken_segments=[
                 SpokenSegment(
@@ -1231,6 +1238,7 @@ def _mock_general_reels(
             action_word="separa",
             sfx_cue="whoosh",
             media_images=m8,
+            surface_theme="lime" if not m8 else "dark",
             transition="dissolve",
             spoken_segments=[
                 SpokenSegment(

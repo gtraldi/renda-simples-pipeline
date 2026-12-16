@@ -1,5 +1,11 @@
 import React from "react";
-import { FONT_DISPLAY, FullBleedEditorialSpec, PALETTE } from "../../../theme/tokens";
+import { interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
+import {
+  FONT_DISPLAY,
+  FullBleedEditorialSpec,
+  PALETTE,
+  SPRING_EDITORIAL,
+} from "../../../theme/tokens";
 import { RichText } from "../../DynamicVisuals";
 import {
   AnimatedStamp,
@@ -9,7 +15,7 @@ import {
 } from "../primitives";
 import { ReelsActProps, useActPhases } from "./types";
 
-/** Act 1: Full-bleed editorial photo with Ken Burns, dark vignette, clean headline & optional stamp/highlight. */
+/** Act 1: Full-bleed editorial photo with 1.00 -> 1.12 Ken Burns, staggered headline & foreground parallax. */
 export const FullBleedEditorial: React.FC<ReelsActProps<FullBleedEditorialSpec>> = ({
   scene,
   payload,
@@ -18,13 +24,25 @@ export const FullBleedEditorial: React.FC<ReelsActProps<FullBleedEditorialSpec>>
   durationFrames,
   sceneIdx,
 }) => {
-  const { enter, drift } = useActPhases(actionFrame, durationFrames);
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const safeDur = Math.max(30, durationFrames);
+  const { enter, drift } = useActPhases(actionFrame, safeDur);
   const tk = getSurfacePalette(surface);
   const primaryImg = scene.media_images?.find((m) => Boolean(m?.url));
 
   const stampText = payload.stamp_text || scene.highlight_value || "";
   const mode = payload.highlight_mode || (stampText ? "stamp" : "highlighter");
   const showStamp = mode === "stamp" && Boolean(stampText);
+
+  const headEnter = spring({
+    frame: Math.max(0, frame - 6),
+    fps,
+    config: SPRING_EDITORIAL,
+  });
+  const parallaxY = interpolate(frame, [0, safeDur], [8, -14], {
+    extrapolateRight: "clamp",
+  });
 
   // Split ==highlighted== segment for animated HighlighterStrike on actionFrame
   const headlineParts = String(scene.headline || "").split(/(==[^=]+==)/g).filter(Boolean);
@@ -35,6 +53,7 @@ export const FullBleedEditorial: React.FC<ReelsActProps<FullBleedEditorialSpec>>
         <CameraKenBurns
           image={primaryImg}
           actionFrame={actionFrame}
+          durationFrames={safeDur}
           focalY={payload.focal_y ?? primaryImg.focal_y ?? 20}
           direction={sceneIdx % 2 === 0 ? 1 : -1}
           vignette="editorial"
@@ -51,44 +70,50 @@ export const FullBleedEditorial: React.FC<ReelsActProps<FullBleedEditorialSpec>>
         />
       )}
 
-      {/* Clean Safe-Zone bottom-anchored editorial overlay: max 2 elements (headline + optional stamp/pill) */}
+      {/* Clean Safe-Zone bottom-anchored editorial overlay with staggered headline & parallax */}
       <div
         style={{
           position: "absolute",
           left: 72,
           right: 140,
-          bottom: 580,
+          bottom: 600,
           display: "flex",
           flexDirection: "column",
           alignItems: "flex-start",
           gap: 20,
-          opacity: enter,
-          transform: `translateY(${((1 - enter) * 24).toFixed(2)}px)`,
+          transform: `translate3d(0, ${parallaxY.toFixed(2)}px, 0)`,
         }}
       >
-        {showStamp ? (
-          <AnimatedStamp
-            text={stampText}
-            triggerFrame={actionFrame}
-            tone={surface === "lime" ? "carbon" : "lime"}
-          />
-        ) : scene.highlight_value ? (
-          <div
-            style={{
-              backgroundColor: "rgba(7, 13, 23, 0.86)",
-              border: `1.5px solid ${PALETTE.lime}`,
-              borderRadius: 999,
-              padding: "8px 18px",
-              fontFamily: FONT_DISPLAY,
-              fontVariantNumeric: "tabular-nums",
-              fontSize: 20,
-              fontWeight: 800,
-              color: PALETTE.lime,
-            }}
-          >
-            {scene.highlight_value}
-          </div>
-        ) : null}
+        <div
+          style={{
+            opacity: enter,
+            transform: `translateY(${((1 - enter) * 18).toFixed(2)}px)`,
+          }}
+        >
+          {showStamp ? (
+            <AnimatedStamp
+              text={stampText}
+              triggerFrame={actionFrame}
+              tone={surface === "lime" ? "carbon" : "lime"}
+            />
+          ) : scene.highlight_value ? (
+            <div
+              style={{
+                backgroundColor: "rgba(7, 13, 23, 0.86)",
+                border: `1.5px solid ${PALETTE.lime}`,
+                borderRadius: 999,
+                padding: "8px 18px",
+                fontFamily: FONT_DISPLAY,
+                fontVariantNumeric: "tabular-nums",
+                fontSize: 20,
+                fontWeight: 800,
+                color: PALETTE.lime,
+              }}
+            >
+              {scene.highlight_value}
+            </div>
+          ) : null}
+        </div>
 
         <div
           style={{
@@ -99,6 +124,8 @@ export const FullBleedEditorial: React.FC<ReelsActProps<FullBleedEditorialSpec>>
             letterSpacing: "-0.025em",
             color: primaryImg || surface === "dark" ? PALETTE.white : PALETTE.carbon,
             textShadow: primaryImg ? "0 6px 28px rgba(0, 0, 0, 0.90)" : "none",
+            opacity: headEnter,
+            transform: `translateY(${((1 - headEnter) * 26).toFixed(2)}px)`,
           }}
         >
           {headlineParts.map((part, idx) => {

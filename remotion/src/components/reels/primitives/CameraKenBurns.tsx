@@ -1,11 +1,12 @@
 import React from "react";
-import { Img, spring, useCurrentFrame, useVideoConfig } from "remotion";
+import { Img, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import { resolveMediaSrc } from "../../DynamicVisuals";
 import { MediaImageItem, PALETTE, SPRING_CAMERA } from "../../../theme/tokens";
 
 export interface CameraKenBurnsProps {
   image: MediaImageItem;
   actionFrame?: number;
+  durationFrames?: number;
   focalX?: number;
   focalY?: number;
   direction?: 1 | -1;
@@ -14,10 +15,11 @@ export interface CameraKenBurnsProps {
   surfaceFade?: "dark" | "paper" | "lime";
 }
 
-/** Continuous spring-driven Ken Burns motion anchored to face/subject focal coordinates. */
+/** Continuous 1.00 -> 1.12 Ken Burns motion anchored to face/subject focal coordinates. */
 export const CameraKenBurns: React.FC<CameraKenBurnsProps> = ({
   image,
   actionFrame = 60,
+  durationFrames = 240,
   focalX,
   focalY,
   direction = 1,
@@ -27,20 +29,17 @@ export const CameraKenBurns: React.FC<CameraKenBurnsProps> = ({
 }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
+  const safeDur = Math.max(30, durationFrames);
 
-  const slowDrift = spring({
-    frame,
-    fps,
-    config: { damping: 200, stiffness: 12, mass: 2.2 },
-  });
+  const progress = interpolate(frame, [0, safeDur], [0, 1], { extrapolateRight: "clamp" });
   const actionPush =
     frame >= actionFrame
       ? spring({ frame: frame - actionFrame, fps, config: SPRING_CAMERA })
       : 0;
 
-  const scale = 1.0 + 0.045 * slowDrift + 0.025 * actionPush;
-  const panY = direction * (-12 * slowDrift - 6 * actionPush);
-  const panX = direction * (6 * slowDrift);
+  const scale = 1.0 + 0.095 * progress + 0.025 * actionPush;
+  const panY = direction * (-22 * progress - 8 * actionPush);
+  const panX = direction * (14 * progress);
 
   const fx = focalX ?? (typeof image.focal_x === "number" ? image.focal_x : 50);
   const fy = focalY ?? (typeof image.focal_y === "number" ? image.focal_y : 20);

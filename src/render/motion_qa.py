@@ -4,7 +4,9 @@ import copy
 import re
 from typing import Any
 
+from src.data.media_inspector import is_evidence_media_item
 from src.script.schemas import (
+    ACT_LAYOUT_VARIANTS,
     ACT_SPEC_BY_TYPE,
     infer_reel_preset_from_scenes,
     normalize_reel_preset,
@@ -41,11 +43,56 @@ _DEFAULT_SFX_BY_ACT: dict[str, str] = {
 }
 
 
+_TRAILING_CONNECTORS: frozenset[str] = frozenset(
+    {
+        "e", "ou", "de", "da", "do", "das", "dos", "em", "no", "na", "nos", "nas",
+        "com", "para", "por", "a", "o", "as", "os", "ao", "aos", "à", "às", "vs", "vs.",
+    }
+)
+_FILENAME_EXT_RE = re.compile(r"\.(?:jpe?g|png|webp|gif|svg|bmp|avif)\b", re.IGNORECASE)
+_HEX_HASH_RE = re.compile(r"[a-f0-9]{8,}", re.IGNORECASE)
+_GENERIC_CAPTION_RE = re.compile(
+    r"^(?:screenshot|captura|screen\s*shot|img|image|photo|foto|print|upload|pasted|whatsapp|media|auto|gettyimages|item\s+\d+)\b",
+    re.IGNORECASE,
+)
+
+
+def sanitize_media_caption(raw: str | None) -> str | None:
+    """Drops filenames, slugs, hashes, and placeholder strings; keeps only clean human labels."""
+    s = re.sub(r"\s+", " ", str(raw or "")).strip()
+    if not s:
+        return None
+    if "_" in s or _FILENAME_EXT_RE.search(s):
+        return None
+    if " " not in s and "-" in s:
+        return None
+    if _HEX_HASH_RE.search(s) or _GENERIC_CAPTION_RE.search(s):
+        return None
+    if re.search(r"\btest\b", s, re.IGNORECASE):
+        return None
+    return s
+
+
+def clean_short_label(text: str, max_words: int = 5) -> str:
+    """Condenses a label cleanly on word boundaries, stripping parenthetical glosses and unclosed parens."""
+    s = re.sub(r"\s+", " ", str(text or "")).strip()
+    if not s:
+        return ""
+    without_parens = re.sub(r"\s*\([^)]*\)", "", s).strip()
+    if len(re.findall(r"\S+", without_parens)) >= 2:
+        s = without_parens
+    s = re.sub(r"\s*\([^)]*$", "", s).strip()
+    words = re.findall(r"\S+", s)
+    if len(words) > max_words:
+        words = words[:max_words]
+        while len(words) > 2 and words[-1].rstrip(",.;:-").lower() in _TRAILING_CONNECTORS:
+            words.pop()
+    out = " ".join(words).rstrip(",;:-(").strip()
+    return re.sub(r"\s*\([^)]*$", "", out).strip()
+
+
 def _condense_text(text: str, max_words: int = 8) -> str:
-    words = re.findall(r"\S+", (text or "").strip())
-    if len(words) <= max_words:
-        return " ".join(words)
-    return " ".join(words[:max_words]).rstrip(",;:")
+    return clean_short_label(text, max_words=max_words)
 
 
 def _scene_display_text(scene: dict[str, Any]) -> str:
@@ -144,13 +191,14 @@ def _build_default_act_payload(act_type: str, scene: dict[str, Any]) -> dict[str
         }
     if act_type == "EvidenceSpotlight":
         clip = scene.get("news_clipping") if isinstance(scene.get("news_clipping"), dict) else {}
+        raw_src = clip.get("outlet") or (imgs[0].get("caption") if imgs else None)
         return {
             "focus_region": "center",
-            "highlight_phrase": _condense_text(str(clip.get("highlight_phrase") or sub_label or headline), 7) or None,
-            "source_label": clip.get("outlet") or (imgs[0].get("caption") if imgs else None),
+            "highlight_phrase": clean_short_label(str(clip.get("highlight_phrase") or sub_label or headline), 7) or None,
+            "source_label": sanitize_media_caption(raw_src),
         }
     if act_type == "MultiImageGrid":
-        labels = [str(m.get("caption") or f"Item {i + 1}") for i, m in enumerate(imgs[:4])]
+        labels = [sanitize_media_caption(m.get("caption")) or "" for m in imgs[:4]]
         return {"entity_labels": labels}
     if act_type == "KineticContrast":
         lines = vd.get("lines") if isinstance(vd.get("lines"), list) else []
@@ -333,6 +381,8 @@ def audit_and_autofix_reels_payload(
     closing_cta_duration_s = 0.0
     prev_act: str | None = None
     prev_cam_moves: list[str] = []
+    prev_surfaces: list[str] = []
+    used_variants: dict[str, set[str]] = {}
     last_idx = len(scenes) - 1
 
     for idx, scene in enumerate(scenes):
@@ -364,6 +414,11 @@ def audit_and_autofix_reels_payload(
             )
 
         imgs = [m for m in (scene.get("media_images") or []) if isinstance(m, dict) and m.get("url")]
+        for img in imgs:
+            clean_cap = sanitize_media_caption(img.get("caption"))
+            if clean_cap != img.get("caption"):
+                img["caption"] = clean_cap
+                auto_fixes += 1
         has_editorial_evidence = bool(scene.get("news_clipping") or scene.get("social_quote"))
         if imgs or has_editorial_evidence:
             scenes_with_media += 1
@@ -386,8 +441,7 @@ def audit_and_autofix_reels_payload(
                     act_type = "MultiImageGrid"
                     auto_fixes += 1
             elif len(imgs) == 1:
-                mtype = str(imgs[0].get("media_type") or "").lower()
-                is_evidence = mtype in ("screenshot", "chart", "logo") or imgs[0].get("fit_mode") == "contain"
+                is_evidence = is_evidence_media_item(imgs[0])
                 if is_evidence:
                     if act_type != "EvidenceSpotlight":
                         act_type = "EvidenceSpotlight"
@@ -426,10 +480,18 @@ def audit_and_autofix_reels_payload(
                             raw_ap["unit"] = "pts"
                             auto_fixes += 1
 
-            # Rule 1: Never repeat the same act_type consecutively
+            # Rule 1: Never repeat the same act_type consecutively (except evidence-locked scenes, which vary focus_region)
             if prev_act is not None and act_type == prev_act:
                 if len(imgs) == 1:
-                    act_type = "EvidenceSpotlight" if prev_act == "FullBleedEditorial" else "FullBleedEditorial"
+                    if is_evidence_media_item(imgs[0]):
+                        act_type = "EvidenceSpotlight"
+                        raw_ap = dict(scene.get("act_payload") or {})
+                        cur_focus = raw_ap.get("focus_region") or "center"
+                        next_focus = {"top": "bottom", "bottom": "center", "center": "top"}.get(cur_focus, "top")
+                        raw_ap["focus_region"] = next_focus
+                        scene["act_payload"] = raw_ap
+                    else:
+                        act_type = "EvidenceSpotlight" if prev_act == "FullBleedEditorial" else "FullBleedEditorial"
                 elif len(imgs) == 0:
                     act_type = next(c for c in _CONCEPTUAL_ACT_ROTATION if c != prev_act)
                 auto_fixes += 1
@@ -457,7 +519,63 @@ def audit_and_autofix_reels_payload(
                 scene["visual_data"]["points"] = act_payload["points"]
             auto_fixes += 1
 
+        # Deduplicate layout_variant across the video per act_type
+        if act_type in ACT_LAYOUT_VARIANTS:
+            variants = ACT_LAYOUT_VARIANTS[act_type]
+            seen_v = used_variants.setdefault(act_type, set())
+            cur_v = act_payload.get("layout_variant")
+            if cur_v in seen_v:
+                alt_v = next((v for v in variants if v not in seen_v), None)
+                if alt_v is not None:
+                    act_payload["layout_variant"] = alt_v
+                    auto_fixes += 1
+            if act_payload.get("layout_variant"):
+                seen_v.add(str(act_payload["layout_variant"]))
+
+        if act_type == "EvidenceSpotlight":
+            clean_src = sanitize_media_caption(act_payload.get("source_label"))
+            if clean_src != act_payload.get("source_label"):
+                act_payload["source_label"] = clean_src
+                auto_fixes += 1
+            if act_payload.get("highlight_phrase"):
+                act_payload["highlight_phrase"] = clean_short_label(str(act_payload["highlight_phrase"]), 7)
+        elif act_type == "MultiImageGrid":
+            raw_labels = act_payload.get("entity_labels") or []
+            act_payload["entity_labels"] = [sanitize_media_caption(lbl) or "" for lbl in raw_labels[:4]]
+        elif act_type == "DominoChain":
+            act_payload["blocks"] = [
+                clean_short_label(str(b), 4) for b in (act_payload.get("blocks") or [])[:4] if clean_short_label(str(b), 4)
+            ]
+        elif act_type == "StressFracture":
+            for k, lim in (("load_label", 4), ("pillar_label", 4), ("fracture_risk", 6)):
+                if act_payload.get(k):
+                    act_payload[k] = clean_short_label(str(act_payload[k]), lim)
+        elif act_type == "TerminalRiskPanel":
+            for row in act_payload.get("rows") or []:
+                if isinstance(row, dict) and row.get("label"):
+                    row["label"] = clean_short_label(str(row["label"]), 5)
+
         scene["act_payload"] = act_payload
+
+        # Alternate surface_theme across non-FullBleed, non-ClosingCTA scenes (never repeat consecutively)
+        raw_surf = str(scene.get("surface_theme") or "auto").strip()
+        if raw_surf in ("dark", "paper", "lime"):
+            eff_surf = raw_surf
+        elif isinstance(scene.get("visual_data"), dict) and scene["visual_data"].get("theme") == "lime":
+            eff_surf = "lime"
+        else:
+            eff_surf = "paper" if fixed.get("visual_style") == "editorial_split" else "dark"
+
+        if idx < last_idx and act_type != "FullBleedEditorial":
+            if prev_surfaces and prev_surfaces[-1] == eff_surf:
+                if act_type == "KineticContrast" and prev_surfaces[-1] == "dark":
+                    alt_surf = "lime"
+                else:
+                    alt_surf = "paper" if eff_surf == "dark" else "dark"
+                scene["surface_theme"] = alt_surf
+                eff_surf = alt_surf
+                auto_fixes += 1
+            prev_surfaces.append(eff_surf)
 
         # Rule 2: Micro-beats and action_word outside the last 2 words
         display_text = _scene_display_text(scene)

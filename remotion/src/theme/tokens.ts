@@ -41,6 +41,15 @@ export const PALETTE = {
   limeSoft: "rgba(182, 242, 60, 0.22)",
 };
 
+export const REELS_STAGE = {
+  width: 936,
+  left: 72,
+  right: 72,
+  top: 220,
+  bottom: 1320,
+  height: 1100,
+} as const;
+
 export interface ChartBarItem {
   label: string;
   value: number;
@@ -309,15 +318,22 @@ export interface MultiImageGridSpec {
   entity_labels?: string[];
 }
 
+export type BreakingDataChartVariant = "vertical_bars" | "divergence_curve" | "split_duel";
+export type KineticContrastVariant = "strike_reveal" | "split_contrast" | "monumental_stat";
+export type DominoChainVariant = "tilting_row" | "vertical_cascade";
+export type StressFractureVariant = "pillar_crack" | "scale_tilt";
+
 export interface KineticContrastSpec {
   false_premise?: string | null;
   true_premise?: string;
   strike_style?: "highlighter" | "danger_strike" | "none";
+  layout_variant?: KineticContrastVariant;
 }
 
 export interface DominoChainSpec {
   blocks?: string[];
   impact_label?: string | null;
+  layout_variant?: DominoChainVariant;
 }
 
 export interface StressFractureSpec {
@@ -325,6 +341,7 @@ export interface StressFractureSpec {
   pillar_label?: string;
   fracture_risk?: string;
   accent_tone?: "danger_rose" | "lime";
+  layout_variant?: StressFractureVariant;
 }
 
 export interface ChartPointSpec {
@@ -336,6 +353,7 @@ export interface ChartPointSpec {
 
 export interface BreakingDataChartSpec {
   chart_kind?: "line" | "bars" | "versus";
+  layout_variant?: BreakingDataChartVariant;
   unit?: string;
   points?: ChartPointSpec[];
   secondary_points?: ChartPointSpec[];

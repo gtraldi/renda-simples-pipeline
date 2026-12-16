@@ -5,14 +5,21 @@ import {
   MediaImageItem,
   MultiImageGridSpec,
   PALETTE,
+  REELS_STAGE,
   SPRING_EDITORIAL,
   SPRING_SNAPPY,
 } from "../../../theme/tokens";
 import { cleanMediaCaption } from "../../DynamicVisuals";
 import { SmartZeroCropImage, getSurfacePalette, resolveWordTriggerFrame } from "../primitives";
-import { ReelsActProps } from "./types";
+import { ReelsActProps, sanitizeEditorialCaption } from "./types";
 
-/** Act 3: 2-to-4 image bento grid lighting up each entity at its spoken timestamp. */
+function getImageAspect(img: MediaImageItem): number {
+  if (typeof img.aspect_ratio === "number" && img.aspect_ratio > 0) return img.aspect_ratio;
+  if (img.width && img.height && img.height > 0) return img.width / img.height;
+  return 1.2;
+}
+
+/** Act 3: Responsive 9:16 multi-image layout (1+2 asymmetric hero grid for 3 items, zero narrow slices). */
 export const MultiImageGrid: React.FC<ReelsActProps<MultiImageGridSpec>> = ({
   scene,
   payload,
@@ -47,10 +54,7 @@ export const MultiImageGrid: React.FC<ReelsActProps<MultiImageGridSpec>> = ({
     );
   });
 
-  const isThree = items.length === 3;
-  const isFour = items.length >= 4;
-
-  const renderCard = (img: MediaImageItem, idx: number, height: number) => {
+  const renderCard = (img: MediaImageItem, idx: number, slotWidth: number, height: number) => {
     const tf = triggerFrames[idx] ?? 0;
     const nextTf = idx < triggerFrames.length - 1 ? triggerFrames[idx + 1] : safeDur + 30;
     const enter = spring({ frame: Math.max(0, frame - idx * 6), fps, config: SPRING_EDITORIAL });
@@ -58,9 +62,9 @@ export const MultiImageGrid: React.FC<ReelsActProps<MultiImageGridSpec>> = ({
     const rampOut = frame >= nextTf ? spring({ frame: frame - nextTf, fps, config: SPRING_EDITORIAL }) : 0;
     const focusP = Math.max(0, Math.min(1, rampIn * (1 - rampOut)));
     const isLit = focusP > 0.35;
-    const label = labels[idx] || cleanMediaCaption(img.caption);
-    const slotWidth = isFour ? 450 : isThree ? 296 : 450;
-    const innerScale = 1.01 + 0.055 * focusP + 0.02 * enter;
+    const rawLabel = labels[idx] !== undefined ? labels[idx] : cleanMediaCaption(img.caption);
+    const label = sanitizeEditorialCaption(rawLabel);
+    const innerScale = 1.01 + 0.05 * focusP + 0.015 * enter;
 
     return (
       <div
@@ -72,10 +76,10 @@ export const MultiImageGrid: React.FC<ReelsActProps<MultiImageGridSpec>> = ({
           borderRadius: 22,
           overflow: "hidden",
           backgroundColor: tk.cardBg,
-          border: isLit ? `3px solid ${PALETTE.lime}` : `1.5px solid ${tk.border}`,
+          border: isLit ? `3.5px solid ${PALETTE.lime}` : `1.5px solid ${tk.border}`,
           boxShadow: isLit ? "0 18px 42px rgba(182, 242, 60, 0.22)" : tk.shadow,
-          opacity: Math.max(0, enter * (0.76 + 0.24 * focusP)),
-          transform: `translateY(${((1 - enter) * 24).toFixed(2)}px) scale(${(0.97 + 0.03 * enter + 0.025 * focusP).toFixed(4)})`,
+          opacity: Math.max(0, enter * (0.78 + 0.22 * focusP)),
+          transform: `translateY(${((1 - enter) * 22).toFixed(2)}px) scale(${(0.97 + 0.03 * enter + 0.02 * focusP).toFixed(4)})`,
         }}
       >
         <SmartZeroCropImage
@@ -98,9 +102,9 @@ export const MultiImageGrid: React.FC<ReelsActProps<MultiImageGridSpec>> = ({
           <div
             style={{
               position: "absolute",
-              left: 12,
-              right: 12,
-              bottom: 12,
+              left: 16,
+              right: 16,
+              bottom: 16,
               zIndex: 3,
               display: "flex",
               alignItems: "center",
@@ -109,11 +113,11 @@ export const MultiImageGrid: React.FC<ReelsActProps<MultiImageGridSpec>> = ({
             <span
               style={{
                 fontFamily: FONT_DISPLAY,
-                fontSize: isThree ? 18 : 20,
+                fontSize: 22,
                 fontWeight: 800,
                 color: isLit ? PALETTE.carbon : PALETTE.white,
-                backgroundColor: isLit ? PALETTE.lime : "rgba(7, 13, 23, 0.86)",
-                padding: "6px 12px",
+                backgroundColor: isLit ? PALETTE.lime : "rgba(7, 13, 23, 0.88)",
+                padding: "8px 14px",
                 borderRadius: 10,
                 lineHeight: 1.2,
                 overflow: "hidden",
@@ -129,24 +133,60 @@ export const MultiImageGrid: React.FC<ReelsActProps<MultiImageGridSpec>> = ({
     );
   };
 
+  const fullW = REELS_STAGE.width; // 936px
+  const gap = 24;
+  const halfW = (fullW - gap) / 2; // 456px
+
+  if (items.length >= 4) {
+    return (
+      <div style={{ width: "100%", flex: 1, display: "flex", flexDirection: "column", justifyContent: "center", gap }}>
+        <div style={{ display: "flex", gap }}>
+          {renderCard(items[0], 0, halfW, 400)}
+          {renderCard(items[1], 1, halfW, 400)}
+        </div>
+        <div style={{ display: "flex", gap }}>
+          {renderCard(items[2], 2, halfW, 400)}
+          {renderCard(items[3], 3, halfW, 400)}
+        </div>
+      </div>
+    );
+  }
+
+  if (items.length === 3) {
+    return (
+      <div style={{ width: "100%", flex: 1, display: "flex", flexDirection: "column", justifyContent: "center", gap }}>
+        <div style={{ display: "flex", width: "100%" }}>
+          {renderCard(items[0], 0, fullW, 480)}
+        </div>
+        <div style={{ display: "flex", gap, width: "100%" }}>
+          {renderCard(items[1], 1, halfW, 360)}
+          {renderCard(items[2], 2, halfW, 360)}
+        </div>
+      </div>
+    );
+  }
+
+  if (items.length === 2) {
+    const avgAr = (getImageAspect(items[0]) + getImageAspect(items[1])) / 2;
+    if (avgAr >= 1.1) {
+      return (
+        <div style={{ width: "100%", flex: 1, display: "flex", flexDirection: "column", justifyContent: "center", gap }}>
+          {renderCard(items[0], 0, fullW, 410)}
+          {renderCard(items[1], 1, fullW, 410)}
+        </div>
+      );
+    }
+    return (
+      <div style={{ width: "100%", flex: 1, display: "flex", alignItems: "center", gap }}>
+        {renderCard(items[0], 0, halfW, 760)}
+        {renderCard(items[1], 1, halfW, 760)}
+      </div>
+    );
+  }
+
   return (
-    <div style={{ width: "100%", display: "flex", flexDirection: "column", gap: 14 }}>
-      {isFour ? (
-        <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-          <div style={{ display: "flex", gap: 14 }}>
-            {renderCard(items[0], 0, 270)}
-            {renderCard(items[1], 1, 270)}
-          </div>
-          <div style={{ display: "flex", gap: 14 }}>
-            {renderCard(items[2], 2, 270)}
-            {renderCard(items[3], 3, 270)}
-          </div>
-        </div>
-      ) : (
-        <div style={{ display: "flex", gap: 14, width: "100%" }}>
-          {items.map((img, idx) => renderCard(img, idx, isThree ? 470 : 500))}
-        </div>
-      )}
+    <div style={{ width: "100%", flex: 1, display: "flex", alignItems: "center" }}>
+      {renderCard(items[0], 0, fullW, 760)}
     </div>
   );
 };
