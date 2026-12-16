@@ -55,7 +55,7 @@ export function resolveWordTriggerFrame(
   return Math.max(0, Math.min(maxTrigger, Math.round(safeDur * fallbackRatio)));
 }
 
-/** Resolves the scene action_frame (from alignment, action_word match, or deterministic 45% fallback). */
+/** Resolves the scene action_frame clamped to the useful 35%..60% impact window. */
 export function resolveActionFrame(
   sceneTiming: SceneTiming | undefined,
   sceneWords: DisplayWordTiming[],
@@ -64,13 +64,22 @@ export function resolveActionFrame(
   fps: number,
 ): number {
   const safeDur = Math.max(24, durationFrames);
-  const maxAction = Math.max(8, safeDur - 12);
+  const minAction = Math.max(8, Math.round(safeDur * 0.35));
+  const maxAction = Math.max(minAction, Math.round(safeDur * 0.6));
+  const lateCutoff = Math.round(safeDur * 0.65);
+  const clampImpact = (raw: number): number => {
+    if (raw > lateCutoff) {
+      return Math.max(minAction, Math.min(maxAction, Math.round(safeDur * 0.5)));
+    }
+    return Math.max(minAction, Math.min(maxAction, Math.round(raw)));
+  };
+
   if (
     typeof sceneTiming?.action_frame === "number" &&
     sceneTiming.action_frame > 0 &&
     sceneTiming.action_frame < safeDur
   ) {
-    return Math.max(6, Math.min(maxAction, Math.round(sceneTiming.action_frame)));
+    return clampImpact(sceneTiming.action_frame);
   }
   const needle = normalizeWord(actionWord || "");
   if (needle && sceneWords.length >= 3) {
@@ -82,10 +91,10 @@ export function resolveActionFrame(
     if (hit) {
       const startS = sceneTiming?.start_s ?? 0;
       const rel = Math.round((hit.start_s - startS) * fps);
-      return Math.max(8, Math.min(maxAction, rel));
+      return clampImpact(rel);
     }
   }
-  return Math.max(8, Math.min(maxAction, Math.round(safeDur * 0.45)));
+  return clampImpact(Math.round(safeDur * 0.45));
 }
 
 export interface SurfacePaletteTokens {
@@ -171,7 +180,8 @@ export const FluidEditorialSurface: React.FC<{
   surface: "dark" | "paper" | "lime";
   durationFrames: number;
   cameraMove?: ReelsCameraMove;
-}> = ({ surface, durationFrames, cameraMove = "push_in" }) => {
+  hairlineTop?: number;
+}> = ({ surface, durationFrames, cameraMove = "push_in", hairlineTop = 216 }) => {
   const frame = useCurrentFrame();
   const safeDur = Math.max(30, durationFrames);
   const drift = interpolate(frame, [0, safeDur], [0, 1], { extrapolateRight: "clamp" });
@@ -230,7 +240,7 @@ export const FluidEditorialSurface: React.FC<{
       <div
         style={{
           position: "absolute",
-          top: 216,
+          top: hairlineTop,
           left: 72,
           right: 72,
           height: 1,

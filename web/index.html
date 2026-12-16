@@ -166,7 +166,7 @@
               <input type="radio" name="format" value="radar">
               <span><strong>Post Radar</strong> (1 card factual 4:5)</span>
             </label>
-            <label class="format-pill">
+            <label id="format-pill-reels" class="format-pill" hidden>
               <input type="radio" name="format" value="reels">
               <span><strong>Reels</strong> (vídeo 9:16 com narração)</span>
             </label>
@@ -334,7 +334,7 @@
   <dialog id="media-guide-dialog" class="history-dialog guide-dialog" closedby="any" aria-labelledby="media-guide-title">
     <div class="dialog-header guide-sticky-head">
       <div>
-        <h2 id="media-guide-title">Guia Visual — Carrossel, Radar &amp; Reels</h2>
+        <h2 id="media-guide-title">Guia Visual — Carrossel &amp; Radar</h2>
         <p id="guide-context-subtitle" class="dialog-subtitle" style="margin-block-end: 0;">Referências visuais adaptadas ao tema da pauta atual.</p>
       </div>
       <form method="dialog">
@@ -346,7 +346,7 @@
       <button id="guide-tab-btn-layouts" type="button" class="guide-tab-btn" role="tab" aria-selected="false" tabindex="-1" data-guide-tab="layouts">Composições</button>
       <button id="guide-tab-btn-archetypes" type="button" class="guide-tab-btn" role="tab" aria-selected="false" tabindex="-1" data-guide-tab="archetypes">Modelos de Lâmina</button>
       <button id="guide-tab-btn-captions" type="button" class="guide-tab-btn" role="tab" aria-selected="false" tabindex="-1" data-guide-tab="captions">Copy &amp; Legendas</button>
-      <button id="guide-tab-btn-reels" type="button" class="guide-tab-btn" role="tab" aria-selected="false" tabindex="-1" data-guide-tab="reels">Modelos de Reels</button>
+      <button id="guide-tab-btn-reels" type="button" class="guide-tab-btn" role="tab" aria-selected="false" tabindex="-1" data-guide-tab="reels" hidden>Modelos de Reels</button>
     </div>
     <div class="guide-scroll-body">
       <div id="guide-panel-types" class="guide-tabpanel" role="tabpanel" aria-labelledby="guide-tab-btn-types" tabindex="0"></div>
@@ -418,6 +418,6 @@
     <div id="api-health-body" class="guide-scroll-body"></div>
   </dialog>
 
-  <script type="module" src="/static/app.js?v=30"></script>
+  <script type="module" src="/static/app.js?v=31"></script>
 </body>
 </html>

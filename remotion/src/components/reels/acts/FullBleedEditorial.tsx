@@ -4,6 +4,7 @@ import {
   FONT_DISPLAY,
   FullBleedEditorialSpec,
   PALETTE,
+  REELS_SAFE_ZONE,
   SPRING_EDITORIAL,
 } from "../../../theme/tokens";
 import { RichText } from "../../DynamicVisuals";
@@ -74,8 +75,8 @@ export const FullBleedEditorial: React.FC<ReelsActProps<FullBleedEditorialSpec>>
       <div
         style={{
           position: "absolute",
-          left: 72,
-          right: 140,
+          left: REELS_SAFE_ZONE.SAFE_LEFT,
+          right: REELS_SAFE_ZONE.SAFE_RIGHT,
           bottom: 600,
           display: "flex",
           flexDirection: "column",

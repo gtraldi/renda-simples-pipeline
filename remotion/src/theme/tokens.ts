@@ -41,13 +41,26 @@ export const PALETTE = {
   limeSoft: "rgba(182, 242, 60, 0.22)",
 };
 
+export const REELS_SAFE_ZONE = {
+  SAFE_TOP: 180,
+  SAFE_BOTTOM: 360,
+  SAFE_RIGHT: 140,
+  SAFE_LEFT: 72,
+  CAPTION_TOP: 1360,
+  CAPTION_BOTTOM: 1520,
+  CAPTION_HEIGHT: 160,
+} as const;
+
 export const REELS_STAGE = {
   width: 936,
-  left: 72,
-  right: 72,
+  left: REELS_SAFE_ZONE.SAFE_LEFT,
+  right: REELS_SAFE_ZONE.SAFE_LEFT,
   top: 220,
   bottom: 1320,
   height: 1100,
+  tickerTop: REELS_SAFE_ZONE.SAFE_TOP,
+  tickerStageTop: 248,
+  tickerStageHeight: 1072,
 } as const;
 
 export interface ChartBarItem {

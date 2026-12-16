@@ -110,7 +110,7 @@ export const TerminalRiskPanel: React.FC<ReelsActProps<TerminalRiskPanelSpec>> =
         </span>
       </div>
 
-      {/* Well-spaced full-width terminal log rows */}
+      {/* Well-spaced full-width terminal log rows (right-padded clear of SAFE_RIGHT=140) */}
       <div
         style={{
           flex: 1,
@@ -118,6 +118,7 @@ export const TerminalRiskPanel: React.FC<ReelsActProps<TerminalRiskPanelSpec>> =
           flexDirection: "column",
           justifyContent: "center",
           gap: 18,
+          paddingRight: 68,
         }}
       >
         {rows.map((row, idx) => {
@@ -201,6 +202,7 @@ export const TerminalRiskPanel: React.FC<ReelsActProps<TerminalRiskPanelSpec>> =
       <div
         style={{
           paddingTop: 18,
+          paddingRight: 68,
           borderTop: `1.5px solid ${tk.border}`,
           display: "flex",
           flexDirection: "column",

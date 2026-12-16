@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+from pathlib import Path
 import re
 from typing import Any, Literal, Optional, Union
 
@@ -7,6 +9,71 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from src.data.media_inspector import is_evidence_media_item
 from src.script.phonetic_normalizer import normalize_spoken_text
+
+_PROJECT_ROOT = Path(__file__).resolve().parents[2]
+BGM_DIR = _PROJECT_ROOT / "assets" / "bgm"
+BRAND_CONFIG_PATH = _PROJECT_ROOT / "config" / "brand.json"
+_BGM_EXTENSIONS = (".mp3", ".wav")
+
+
+def load_brand_cta_tagline(brand_path: Optional[Path] = None) -> str:
+    """Reads optional CTA tagline from config/brand.json (empty omits secondary card line)."""
+    path = brand_path or BRAND_CONFIG_PATH
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return str((data.get("brand") or {}).get("cta_tagline") or "").strip()
+    except Exception:
+        return ""
+
+
+def discover_bgm_tracks(bgm_dir: Optional[Path] = None) -> list[dict[str, str]]:
+    """Dynamically discovers all .mp3/.wav background tracks in assets/bgm/ plus 'none'."""
+    directory = bgm_dir or BGM_DIR
+    files: list[Path] = []
+    if directory.is_dir():
+        files = sorted(
+            (
+                p
+                for p in directory.iterdir()
+                if p.is_file() and not p.name.startswith(".") and p.suffix.lower() in _BGM_EXTENSIONS
+            ),
+            key=lambda p: (p.stem.lower(), p.suffix.lower()),
+        )
+    stem_counts: dict[str, int] = {}
+    for p in files:
+        stem_counts[p.stem] = stem_counts.get(p.stem, 0) + 1
+
+    tracks: list[dict[str, str]] = []
+    for p in files:
+        track_id = p.name if stem_counts[p.stem] > 1 else p.stem
+        pretty = p.stem.replace("_", " ").replace("-", " ").strip().title()
+        tracks.append({"id": track_id, "filename": p.name, "label": pretty or p.name})
+    tracks.append({"id": "none", "filename": "", "label": "Sem trilha (somente voz)"})
+    return tracks
+
+
+def resolve_bgm_filename(track: Optional[str], bgm_dir: Optional[Path] = None) -> Optional[str]:
+    """Resolves a track id/filename to an actual filename under assets/bgm/, or None."""
+    raw = str(track or "").strip()
+    if raw == "none":
+        return None
+    tracks = [t for t in discover_bgm_tracks(bgm_dir) if t["id"] != "none"]
+    if not tracks:
+        return None
+    clean = Path(raw).name if raw else ""
+    for t in tracks:
+        if raw == t["id"] or clean == t["filename"] or clean == Path(t["filename"]).stem:
+            return t["filename"]
+    return tracks[0]["filename"]
+
+
+def default_bgm_track_for_preset(preset: str, bgm_dir: Optional[Path] = None) -> str:
+    """Picks a deterministic default track for a preset from discovered assets/bgm/ files."""
+    tracks = [t for t in discover_bgm_tracks(bgm_dir) if t["id"] != "none"]
+    if not tracks:
+        return "none"
+    idx = 1 if (preset == "motion_explainer" and len(tracks) > 1) else 0
+    return tracks[idx]["id"]
 
 
 PropId = Literal[
@@ -690,7 +757,7 @@ class TerminalRiskPanelSpec(BaseModel):
 
 class ClosingCTASpec(BaseModel):
     engagement_question: str = ""
-    cta_line: str = "Segue a Renda Simples para acompanhar o mercado sem ruído."
+    cta_line: str = Field(default_factory=load_brand_cta_tagline)
     handle: str = "@rendasimplesbrasil"
 
 
@@ -873,7 +940,7 @@ class ReelsScript(BaseModel):
     direction_mode: ReelPreset = "editorial_news"
     visual_style: UnifiedVisualStyle = "editorial_grifado"
     caption_mode: ReelsCaptionMode = "progressive_clean"
-    bgm_track: Literal["editorial_pulse", "calm_ambient", "none"] = "editorial_pulse"
+    bgm_track: str = Field(default_factory=lambda: default_bgm_track_for_preset("editorial_news"))
     voice_pace: float = Field(default=1.00, ge=0.85, le=1.25)
     scenes: list[ReelsScene] = Field(min_length=5, max_length=24)
     instagram_caption: str
@@ -894,6 +961,8 @@ class ReelsScript(BaseModel):
             resolved = infer_reel_preset_from_scenes(out.get("scenes"))
         out["reel_preset"] = resolved
         out["direction_mode"] = resolved
+        if not str(out.get("bgm_track") or "").strip():
+            out["bgm_track"] = default_bgm_track_for_preset(resolved)
         return out
 
     @field_validator("voice_pace", mode="before")
@@ -927,9 +996,15 @@ class ReelsScript(BaseModel):
     @classmethod
     def coerce_bgm_track(cls, v: Any) -> str:
         s = str(v or "").strip()
-        if s in ("editorial_pulse", "calm_ambient", "none"):
-            return s
-        return "editorial_pulse"
+        if s == "none":
+            return "none"
+        tracks = [t for t in discover_bgm_tracks() if t["id"] != "none"]
+        if not tracks:
+            return "none"
+        for t in tracks:
+            if s == t["id"] or s == t["filename"]:
+                return t["id"]
+        return tracks[0]["id"]
 
     @field_validator("instagram_caption")
     @classmethod

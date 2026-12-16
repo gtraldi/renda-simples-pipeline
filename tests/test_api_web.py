@@ -456,16 +456,15 @@ def test_editorial_archetypes_no_prop_picker_and_media_preservation(tmp_path: Pa
     assert "Ilustração 3D da marca" not in js_text
     assert "buildPropPicker" not in js_text
 
-    # Seed Banco de Imagens and verify mock general carousel leverages editorial archetypes + bank assets cleanly
-    client.post("/api/media", json={"label": "Jensen Huang", "url": "https://img.example/jensen.jpg", "source": "url"})
-    client.post("/api/media", json={"label": "Logo Nvidia", "url": "https://img.example/nvda-logo.png", "source": "url"})
-    client.post("/api/media", json={"label": "Tweet Musk", "url": "/media/tweet_musk.png", "source": "upload"})
-
+    # Seed Banco de Imagens scoped to brief_id and verify mock general carousel leverages editorial archetypes + bank assets cleanly
     b_res = client.post(
         "/api/briefs",
         json={"topic": "Musk defende volta de Jensen Huang à Nvidia", "use_deepseek": False, "force": True},
     )
     brief_id = b_res.json()["brief"]["id"]
+    client.post("/api/media", json={"label": "Jensen Huang", "url": "https://img.example/jensen.jpg", "source": "url", "brief_id": brief_id})
+    client.post("/api/media", json={"label": "Logo Nvidia", "url": "https://img.example/nvda-logo.png", "source": "url", "brief_id": brief_id})
+    client.post("/api/media", json={"label": "Tweet Musk", "url": "/media/tweet_musk.png", "source": "upload", "brief_id": brief_id})
     client.post(f"/api/briefs/{brief_id}/approve", json={"angle": 1})
     d_res = client.post(
         "/api/deliverables",

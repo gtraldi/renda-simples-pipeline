@@ -3,21 +3,21 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import hashlib
 import html
-import json
 import mimetypes
 from pathlib import Path
 import re
-import shutil
-import subprocess
 from typing import Any, Optional
-from urllib.parse import quote
+from urllib.parse import quote, urljoin
 
 import requests
 
-from src.data.media_inspector import fetch_remote_image_bytes, inspect_media_file
+from src.data.media_inspector import (
+    _is_safe_public_url,
+    fetch_remote_image_bytes,
+    inspect_media_file,
+    is_blocked_media_url,
+)
 
-
-_AGENT_REACH_BIN = Path("/Users/gtraldi/.local/bin/agent-reach")
 _BAD_COMMONS_EXTS = (".pdf", ".djvu", ".tif", ".tiff", ".ogg", ".ogv", ".webm", ".mp4")
 
 
@@ -132,11 +132,28 @@ def _fetch_wikipedia_thumbnail(query: str, lang: str = "en", timeout_s: float = 
 
 
 def _extract_og_image(article_url: str, timeout_s: float = 4.0) -> str | None:
-    if not article_url or not article_url.startswith(("http://", "https://")):
+    current = (article_url or "").strip()
+    if not current or is_blocked_media_url(current) or not _is_safe_public_url(current):
         return None
     try:
-        resp = requests.get(article_url, headers={"User-Agent": _USER_AGENT}, timeout=timeout_s)
-        if resp.status_code != 200:
+        resp = None
+        for _ in range(3):
+            if is_blocked_media_url(current) or not _is_safe_public_url(current):
+                return None
+            resp = requests.get(
+                current,
+                headers={"User-Agent": _USER_AGENT},
+                timeout=timeout_s,
+                allow_redirects=False,
+            )
+            if resp.status_code in (301, 302, 303, 307, 308):
+                location = resp.headers.get("location")
+                if not location:
+                    return None
+                current = urljoin(current, location)
+                continue
+            break
+        if resp is None or resp.status_code != 200:
             return None
         text = resp.text[:40000]
         m = re.search(
@@ -150,7 +167,12 @@ def _extract_og_image(article_url: str, timeout_s: float = 4.0) -> str | None:
                 text,
                 re.IGNORECASE,
             )
-        return html.unescape(m.group(1).strip()) if m else None
+        if not m:
+            return None
+        og_url = html.unescape(m.group(1).strip())
+        if not og_url or is_blocked_media_url(og_url) or not _is_safe_public_url(og_url):
+            return None
+        return og_url
     except Exception:  # noqa: BLE001
         return None
 
@@ -298,50 +320,12 @@ def _fetch_commons_thumbnail(
     return None
 
 
-def _search_exa_articles_via_agent_reach(
-    query: str,
-    limit: int = 3,
-    timeout_s: float = 4.5,
-) -> list[dict[str, str]]:
-    """Uses local agent-reach Exa semantic search to discover editorial news og:images cleanly."""
-    bin_path = str(_AGENT_REACH_BIN) if _AGENT_REACH_BIN.is_file() else shutil.which("agent-reach")
-    if not bin_path or not query.strip():
-        return []
-    try:
-        proc = subprocess.run(
-            [bin_path, "web", "search", query.strip(), "--limit", str(limit)],
-            capture_output=True,
-            text=True,
-            timeout=timeout_s,
-            check=False,
-        )
-        if proc.returncode != 0 or not proc.stdout.strip():
-            return []
-        data = json.loads(proc.stdout.strip().splitlines()[-1])
-        if not data.get("ok"):
-            return []
-        hits: list[dict[str, str]] = []
-        for item in (data.get("items") or [])[:limit]:
-            url = str(item.get("url") or "").strip()
-            if not url.startswith(("http://", "https://")) or url.endswith((".md", ".pdf")):
-                continue
-            og = _extract_og_image(url, timeout_s=3.0)
-            if og and og.startswith(("http://", "https://")):
-                title = str(item.get("title") or query)[:72]
-                hits.append({"url": og, "title": title, "caption": title[:44], "source": "Web Editorial"})
-                if len(hits) >= 2:
-                    break
-        return hits
-    except Exception:  # noqa: BLE001
-        return []
-
-
 def suggest_media_for_brief(
     topic: str,
     news_context: list[dict[str, Any]] | None = None,
     extra_query: str | None = None,
 ) -> list[dict[str, str]]:
-    """Suggests public thumbnails (Wikipedia/Wikimedia Commons + matching article og:image) for a story."""
+    """Suggests public thumbnails (Wikipedia/Wikimedia Commons + matching article og:image) fail-closed."""
     results: list[dict[str, str]] = []
     seen_urls: set[str] = set()
 
@@ -365,7 +349,11 @@ def suggest_media_for_brief(
                 or _fetch_wikipedia_thumbnail(q, lang="en")
                 or _fetch_commons_thumbnail(q, prefer_logo=False)
             )
-        if hit and hit["url"] not in seen_urls:
+        if (
+            hit
+            and hit["url"] not in seen_urls
+            and not is_blocked_media_url(hit.get("url") or "", hit.get("title") or "", hit.get("caption") or "")
+        ):
             seen_urls.add(hit["url"])
             results.append(hit)
 
@@ -378,7 +366,7 @@ def suggest_media_for_brief(
             overlap = len(topic_words & art_words)
             if overlap >= 2 or title.lower() in topic.lower():
                 og = _extract_og_image(link)
-                if og and og not in seen_urls:
+                if og and og not in seen_urls and not is_blocked_media_url(og, title):
                     seen_urls.add(og)
                     results.append(
                         {
@@ -389,12 +377,6 @@ def suggest_media_for_brief(
                         }
                     )
                 break
-
-    if not results and (extra_query or topic):
-        for exa_hit in _search_exa_articles_via_agent_reach(extra_query or topic, limit=3):
-            if exa_hit["url"] not in seen_urls:
-                seen_urls.add(exa_hit["url"])
-                results.append(exa_hit)
 
     return results
 
@@ -441,10 +423,15 @@ def _is_concrete_visual_query(query: str) -> bool:
 
 
 def _is_relevant_web_candidate(candidate: dict[str, str], query: str, topic: str = "") -> bool:
-    """Filters out junk stock illustrations, cartoons, and off-topic Wikipedia false friends."""
-    url = (candidate.get("url") or "").lower()
-    title = (candidate.get("title") or "").lower()
-    caption = (candidate.get("caption") or "").lower()
+    """Filters out blocked map URLs, junk stock illustrations, cartoons, and off-topic Wikipedia false friends."""
+    raw_url = candidate.get("url") or ""
+    raw_title = candidate.get("title") or ""
+    raw_caption = candidate.get("caption") or ""
+    if is_blocked_media_url(raw_url, raw_title, raw_caption):
+        return False
+    url = raw_url.lower()
+    title = raw_title.lower()
+    caption = raw_caption.lower()
     blob = f"{url} {title} {caption}"
     if any(pat in blob for pat in _JUNK_MEDIA_PATTERNS):
         return False
@@ -490,11 +477,6 @@ def _find_single_web_candidate(query: str, used_urls: set[str], topic: str = "")
             if hit and hit["url"] not in used_urls and _is_relevant_web_candidate(hit, q, topic):
                 candidates.append(hit)
                 break
-        if not candidates:
-            for exa_hit in _search_exa_articles_via_agent_reach(q, limit=3):
-                if exa_hit["url"] not in used_urls and _is_relevant_web_candidate(exa_hit, q, topic):
-                    candidates.append(exa_hit)
-                    break
     return candidates[0] if candidates else None
 
 
@@ -505,6 +487,8 @@ def _download_and_stage_media(
     brief_id: Optional[int] = None,
 ) -> dict[str, Any] | None:
     url = candidate["url"]
+    if is_blocked_media_url(url, candidate.get("title") or "", candidate.get("caption") or ""):
+        return None
     fetched = fetch_remote_image_bytes(url, timeout_s=5.0)
     if fetched is None:
         return None

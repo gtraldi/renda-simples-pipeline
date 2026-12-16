@@ -19,7 +19,7 @@ export const ClosingCTA: React.FC<ReelsActProps<ClosingCTASpec>> = ({
   const darkCard = surface !== "paper";
 
   const question = payload.engagement_question || scene.headline || "O que você acha desse movimento?";
-  const ctaLine = payload.cta_line || "Segue a Renda Simples para acompanhar o mercado sem ruído.";
+  const ctaLine = (payload.cta_line || "").trim();
   const handle = payload.handle || "@rendasimplesbrasil";
   const questionSize = question.length > 48 ? 58 : 64;
 
@@ -92,7 +92,7 @@ export const ClosingCTA: React.FC<ReelsActProps<ClosingCTASpec>> = ({
           width: "100%",
           backgroundColor: darkCard ? PALETTE.inkCard : PALETTE.white,
           borderRadius: 28,
-          padding: "36px 34px",
+          padding: "36px 68px 36px 34px",
           border: `2.5px solid ${actionP > 0.35 ? PALETTE.lime : tk.border}`,
           boxShadow:
             actionP > 0.35
@@ -156,17 +156,19 @@ export const ClosingCTA: React.FC<ReelsActProps<ClosingCTASpec>> = ({
           </span>
         </div>
 
-        <div
-          style={{
-            fontFamily: FONT_DISPLAY,
-            fontSize: 30,
-            fontWeight: 700,
-            lineHeight: 1.28,
-            color: darkCard ? "#E2E8F0" : PALETTE.carbon,
-          }}
-        >
-          {ctaLine}
-        </div>
+        {ctaLine ? (
+          <div
+            style={{
+              fontFamily: FONT_DISPLAY,
+              fontSize: 30,
+              fontWeight: 700,
+              lineHeight: 1.28,
+              color: darkCard ? "#E2E8F0" : PALETTE.carbon,
+            }}
+          >
+            {ctaLine}
+          </div>
+        ) : null}
       </div>
     </div>
   );

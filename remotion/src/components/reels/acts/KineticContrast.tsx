@@ -125,13 +125,22 @@ export const KineticContrast: React.FC<ReelsActProps<KineticContrastSpec>> = ({
         style={{
           width: "100%",
           height: "100%",
+          padding: "20px 0",
+          boxSizing: "border-box",
           display: "flex",
-          flexDirection: "column",
-          borderRadius: 28,
-          overflow: "hidden",
-          border: `2px solid ${isLimeSurface ? PALETTE.carbon : tk.border}`,
         }}
       >
+        <div
+          style={{
+            width: "100%",
+            height: "100%",
+            display: "flex",
+            flexDirection: "column",
+            borderRadius: 28,
+            overflow: "hidden",
+            border: `2px solid ${isLimeSurface ? PALETTE.carbon : tk.border}`,
+          }}
+        >
         <div
           style={{
             flex: 1,
@@ -239,6 +248,7 @@ export const KineticContrast: React.FC<ReelsActProps<KineticContrastSpec>> = ({
           >
             {truePremise}
           </div>
+        </div>
         </div>
       </div>
     );

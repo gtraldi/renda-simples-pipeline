@@ -27,6 +27,7 @@ import {
   DisplayWordTiming,
   FONT_DISPLAY,
   PALETTE,
+  REELS_SAFE_ZONE,
   REELS_STAGE,
   ReelPreset,
   ReelsActType,
@@ -41,10 +42,11 @@ import {
 
 const SafeZoneOverlay: React.FC = () => (
   <div style={{ position: "absolute", inset: 0, zIndex: 99, pointerEvents: "none" }}>
-    <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: 180, backgroundColor: "rgba(225, 29, 72, 0.22)", borderBottom: "2px dashed #E11D48" }} />
-    <div style={{ position: "absolute", bottom: 0, left: 0, right: 0, height: 360, backgroundColor: "rgba(225, 29, 72, 0.22)", borderTop: "2px dashed #E11D48" }} />
-    <div style={{ position: "absolute", top: 180, bottom: 360, left: 0, width: 72, backgroundColor: "rgba(225, 29, 72, 0.16)", borderRight: "2px dashed #E11D48" }} />
-    <div style={{ position: "absolute", top: 180, bottom: 360, right: 0, width: 140, backgroundColor: "rgba(225, 29, 72, 0.22)", borderLeft: "2px dashed #E11D48" }} />
+    <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: REELS_SAFE_ZONE.SAFE_TOP, backgroundColor: "rgba(225, 29, 72, 0.22)", borderBottom: "2px dashed #E11D48" }} />
+    <div style={{ position: "absolute", bottom: 0, left: 0, right: 0, height: REELS_SAFE_ZONE.SAFE_BOTTOM, backgroundColor: "rgba(225, 29, 72, 0.22)", borderTop: "2px dashed #E11D48" }} />
+    <div style={{ position: "absolute", top: REELS_SAFE_ZONE.SAFE_TOP, bottom: REELS_SAFE_ZONE.SAFE_BOTTOM, left: 0, width: REELS_SAFE_ZONE.SAFE_LEFT, backgroundColor: "rgba(225, 29, 72, 0.16)", borderRight: "2px dashed #E11D48" }} />
+    <div style={{ position: "absolute", top: REELS_SAFE_ZONE.SAFE_TOP, bottom: REELS_SAFE_ZONE.SAFE_BOTTOM, right: 0, width: REELS_SAFE_ZONE.SAFE_RIGHT, backgroundColor: "rgba(225, 29, 72, 0.22)", borderLeft: "2px dashed #E11D48" }} />
+    <div style={{ position: "absolute", top: REELS_SAFE_ZONE.CAPTION_TOP, height: REELS_SAFE_ZONE.CAPTION_HEIGHT, left: REELS_SAFE_ZONE.SAFE_LEFT, right: REELS_SAFE_ZONE.SAFE_RIGHT, border: "2px dashed #B6F23C", backgroundColor: "rgba(182, 242, 60, 0.08)" }} />
   </div>
 );
 
@@ -247,6 +249,7 @@ const SceneVisualLayer: React.FC<{
   enterTransition: ReelsTransitionMode;
   exitTransition: ReelsTransitionMode | null;
   visualStyle: UnifiedVisualStyle;
+  hasTopTicker: boolean;
 }> = ({
   scene,
   actType,
@@ -258,6 +261,7 @@ const SceneVisualLayer: React.FC<{
   enterTransition,
   exitTransition,
   visualStyle,
+  hasTopTicker,
 }) => {
   const localFrame = useCurrentFrame();
   const surface = resolveSceneSurface(scene, visualStyle);
@@ -267,11 +271,13 @@ const SceneVisualLayer: React.FC<{
   const isSplitStyle = visualStyle === "editorial_split_dark" || visualStyle === "editorial_split";
   const isGrifado = visualStyle === "editorial_grifado";
   const isThreadStyle = visualStyle === "social_thread";
+  const stageTop = hasTopTicker ? REELS_STAGE.tickerStageTop : REELS_STAGE.top;
+  const stageHeight = hasTopTicker ? REELS_STAGE.tickerStageHeight : REELS_STAGE.height;
   const stageT = interpolate(localFrame, [0, Math.max(30, baseDurationFrames)], [0, 1], {
     extrapolateRight: "clamp",
   });
   const stageDriftScale =
-    scene.camera_move === "pull_out" ? 1.035 - 0.035 * stageT : 1.0 + 0.035 * stageT;
+    scene.camera_move === "pull_out" ? 1.0 - 0.028 * stageT : 0.972 + 0.028 * stageT;
 
   return (
     <CameraRigLayer
@@ -287,6 +293,7 @@ const SceneVisualLayer: React.FC<{
           surface={surface}
           durationFrames={baseDurationFrames}
           cameraMove={scene.camera_move || "push_in"}
+          hairlineTop={stageTop - 4}
         />
 
         {isSplitStyle && !ownsHeadline ? (
@@ -320,15 +327,15 @@ const SceneVisualLayer: React.FC<{
           <div
             style={{
               position: "absolute",
-              top: REELS_STAGE.top,
+              top: stageTop,
               left: REELS_STAGE.left,
               width: REELS_STAGE.width,
-              height: REELS_STAGE.height,
+              height: stageHeight,
               display: "flex",
               flexDirection: "column",
               justifyContent: ownsHeadline ? "center" : "flex-start",
               gap: 20,
-              overflow: "visible",
+              overflow: "hidden",
             }}
           >
             {isSplitStyle && !ownsHeadline ? (
@@ -439,7 +446,12 @@ export const ReelsComposition: React.FC<ReelsVideoCompProps> = ({
   const resolvedCaptionMode: ReelsCaptionMode =
     captionMode === "highlighted_strip" ? "highlighted_strip" : "progressive_clean";
   const timingByIndex = new Map(alignment.scenes.map((s) => [s.scene_index, s]));
-  const resolvedBgm = bgmTrack && bgmTrack !== "none" ? `bgm/${bgmTrack}.mp3` : null;
+  const resolvedBgm =
+    bgmTrack && bgmTrack !== "none"
+      ? /\.(mp3|wav)$/i.test(bgmTrack)
+        ? `bgm/${bgmTrack}`
+        : `bgm/${bgmTrack}.mp3`
+      : null;
   const isThread = resolvedStyle === "social_thread";
 
   let activeIdx = 0;
@@ -473,6 +485,11 @@ export const ReelsComposition: React.FC<ReelsVideoCompProps> = ({
       .filter(Boolean),
   ];
 
+  const showTicker =
+    resolvedPreset === "motion_explainer" &&
+    activeAct !== "FullBleedEditorial" &&
+    activeAct !== "ClosingCTA";
+
   return (
     <div style={{ position: "relative", width: 1080, height: 1920, backgroundColor: PALETTE.carbon, overflow: "hidden" }}>
       {audioFile ? <Audio src={staticFile(audioFile)} volume={1.0} /> : null}
@@ -482,11 +499,16 @@ export const ReelsComposition: React.FC<ReelsVideoCompProps> = ({
           src={staticFile(resolvedBgm)}
           loop
           volume={(f) => {
-            const fadeIn = interpolate(f, [0, Math.round(fps * 0.6)], [0, 0.08], { extrapolateRight: "clamp" });
+            const tS = f / fps;
+            const isSpeaking = alignment.display_words.some(
+              (w) => tS >= w.start_s - 0.12 && tS <= w.end_s + 0.18,
+            );
+            const targetVol = isSpeaking ? 0.04 : 0.08;
+            const fadeIn = interpolate(f, [0, Math.round(fps * 0.6)], [0, targetVol], { extrapolateRight: "clamp" });
             const fadeOut = interpolate(
               f,
               [Math.max(0, durationInFrames - Math.round(fps * 1.2)), durationInFrames],
-              [0.08, 0],
+              [targetVol, 0],
               { extrapolateLeft: "clamp", extrapolateRight: "clamp" },
             );
             return Math.min(fadeIn, fadeOut);
@@ -503,6 +525,7 @@ export const ReelsComposition: React.FC<ReelsVideoCompProps> = ({
         const currSurf = resolveSceneSurface(scene, resolvedStyle);
         const prevSurf = prevScene ? resolveSceneSurface(prevScene, resolvedStyle) : null;
         const nextSurf = nextScene ? resolveSceneSurface(nextScene, resolvedStyle) : null;
+        const prevAct = prevScene ? resolveSceneActType(prevScene) : null;
         const enterTransition: ReelsTransitionMode =
           prevSurf !== null && prevSurf !== currSurf ? "contrast_flip" : scene.transition;
         const nextCutsClean =
@@ -519,21 +542,48 @@ export const ReelsComposition: React.FC<ReelsVideoCompProps> = ({
         const sceneWords = alignment.display_words.filter((w) => w.scene_index === scene.index);
         const actType = resolveSceneActType(scene);
         const actionFrame = resolveActionFrame(t, sceneWords, baseDur, scene.action_word, fps);
+        const sceneHasTicker =
+          resolvedPreset === "motion_explainer" &&
+          actType !== "FullBleedEditorial" &&
+          actType !== "ClosingCTA";
 
         const cue = scene.sfx_cue || scene.sfx || "whoosh";
-        const sfxFile = cue && cue !== "none" ? `sfx/${cue}.wav` : null;
-        const sfxStart =
-          cue === "whoosh"
-            ? t.start_frame
-            : Math.min(t.end_frame - 8, t.start_frame + actionFrame);
+        const transitionWhoosh =
+          cue !== "none" && idx > 0 && (actType !== prevAct || currSurf !== prevSurf);
+        const impactCue = cue === "whoosh" ? "pop" : cue;
+        const impactStart = Math.min(t.end_frame - 8, t.start_frame + actionFrame);
+        const payloadObj = (scene.act_payload && typeof scene.act_payload === "object" ? scene.act_payload : {}) as Record<string, any>;
+        const tickCount =
+          cue === "none"
+            ? 0
+            : actType === "TerminalRiskPanel"
+              ? Math.min(4, Array.isArray(payloadObj.rows) && payloadObj.rows.length > 0 ? payloadObj.rows.length : 3)
+              : actType === "BreakingDataChart" &&
+                  (payloadObj.layout_variant === "vertical_bars" || payloadObj.chart_kind === "bars")
+                ? Math.min(3, Array.isArray(payloadObj.points) && payloadObj.points.length > 0 ? payloadObj.points.length : 2)
+                : 0;
 
         return (
           <React.Fragment key={scene.index}>
-            {sfxFile && sfxStart >= t.start_frame ? (
-              <Sequence from={sfxStart} durationInFrames={Math.min(baseDur, 45)}>
-                <Audio src={staticFile(sfxFile)} volume={0.16} />
+            {transitionWhoosh ? (
+              <Sequence from={t.start_frame} durationInFrames={Math.min(baseDur, 20)}>
+                <Audio src={staticFile("sfx/whoosh.wav")} volume={0.5} />
               </Sequence>
             ) : null}
+            {cue !== "none" && impactStart >= t.start_frame ? (
+              <Sequence from={impactStart} durationInFrames={Math.min(baseDur, 20)}>
+                <Audio src={staticFile(`sfx/${impactCue}.wav`)} volume={impactCue === "tick" ? 0.35 : 0.6} />
+              </Sequence>
+            ) : null}
+            {Array.from({ length: tickCount }).map((_, k) => {
+              const tickFrame = t.start_frame + k * 6;
+              if (tickFrame >= t.end_frame - 6) return null;
+              return (
+                <Sequence key={`tick-${k}`} from={tickFrame} durationInFrames={10}>
+                  <Audio src={staticFile("sfx/tick.wav")} volume={0.35} />
+                </Sequence>
+              );
+            })}
             <Sequence from={t.start_frame} durationInFrames={baseDur + exitPad}>
               <div style={{ position: "absolute", inset: 0, overflow: "hidden" }}>
                 <SceneVisualLayer
@@ -547,6 +597,7 @@ export const ReelsComposition: React.FC<ReelsVideoCompProps> = ({
                   enterTransition={enterTransition}
                   exitTransition={exitTransition}
                   visualStyle={resolvedStyle}
+                  hasTopTicker={sceneHasTicker}
                 />
               </div>
             </Sequence>
@@ -554,19 +605,17 @@ export const ReelsComposition: React.FC<ReelsVideoCompProps> = ({
         );
       })}
 
-      {resolvedPreset === "motion_explainer" &&
-      activeAct !== "FullBleedEditorial" &&
-      activeAct !== "ClosingCTA" ? (
-        <EditorialTicker items={tickerItems} surface={activeSurface} top={132} />
+      {showTicker ? (
+        <EditorialTicker items={tickerItems} surface={activeSurface} top={REELS_SAFE_ZONE.SAFE_TOP} />
       ) : null}
 
-      {/* Persistent Top HUD */}
+      {/* Persistent Top HUD (always >= SAFE_TOP=180, never collides with EditorialTicker) */}
       <div
         style={{
           position: "absolute",
-          top: 176,
-          left: REELS_STAGE.left,
-          right: REELS_STAGE.right,
+          top: showTicker ? 212 : 182,
+          left: REELS_SAFE_ZONE.SAFE_LEFT,
+          right: REELS_SAFE_ZONE.SAFE_LEFT,
           zIndex: 40,
           display: "flex",
           justifyContent: "space-between",
@@ -616,17 +665,19 @@ export const ReelsComposition: React.FC<ReelsVideoCompProps> = ({
         {!isThread ? <BrandSignature darkSurface={hudDarkSurface} height={26} /> : null}
       </div>
 
-      {/* Persistent Bottom Safe-Zone: Kinetic Captions + Progress Bar (clean on FullBleedEditorial) */}
+      {/* Persistent Bottom Safe-Zone: Exclusive Karaoke Band y=1360..1520, right=140 */}
       <div
         style={{
           position: "absolute",
-          bottom: 385,
-          left: REELS_STAGE.left,
-          right: REELS_STAGE.right,
+          top: REELS_SAFE_ZONE.CAPTION_TOP,
+          height: REELS_SAFE_ZONE.CAPTION_HEIGHT,
+          left: REELS_SAFE_ZONE.SAFE_LEFT,
+          right: REELS_SAFE_ZONE.SAFE_RIGHT,
           zIndex: 40,
           display: "flex",
           flexDirection: "column",
-          gap: 12,
+          justifyContent: "center",
+          gap: 10,
           alignItems: "center",
           opacity: bottomCaptionOpacity,
           pointerEvents: "none",

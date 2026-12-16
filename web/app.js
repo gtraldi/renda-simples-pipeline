@@ -28,6 +28,7 @@ import {
 } from "./reels_ui.js";
 
 const state = {
+  features: { reels_enabled: false },
   props: [],
   carouselModels: {
     carousel_styles: [],
@@ -62,6 +63,33 @@ const FORMAT_LABELS = {
   radar: "Post Radar",
   reels: "Reels",
 };
+
+function isReelsEnabled() {
+  return Boolean(state.features?.reels_enabled);
+}
+
+function applyFeatureFlagsUi() {
+  const enabled = isReelsEnabled();
+  const reelsPill = $("format-pill-reels") || document.querySelector('input[name="format"][value="reels"]')?.closest(".format-pill");
+  if (reelsPill) reelsPill.hidden = !enabled;
+  const reelsRadio = document.querySelector('input[name="format"][value="reels"]');
+  if (!enabled && reelsRadio && reelsRadio.checked) {
+    const carrosselRadio = document.querySelector('input[name="format"][value="carrossel"]');
+    if (carrosselRadio) carrosselRadio.checked = true;
+  }
+  const guideTabReels = $("guide-tab-btn-reels");
+  if (guideTabReels) guideTabReels.hidden = !enabled;
+  const guidePanelReels = $("guide-panel-reels");
+  if (guidePanelReels && !enabled) guidePanelReels.hidden = true;
+  const guideTitle = $("media-guide-title");
+  if (guideTitle) {
+    guideTitle.textContent = enabled
+      ? "Guia Visual — Carrossel, Radar & Reels"
+      : "Guia Visual — Carrossel & Radar";
+  }
+  const ttsOpts = $("reels-tts-options");
+  if (ttsOpts && !enabled) ttsOpts.hidden = true;
+}
 
 const ARCHETYPE_LABELS = {
   cover_hook: "Capa (Gancho)",
@@ -367,6 +395,8 @@ function goToStep(step, focusHeading = true) {
 
 async function loadMeta() {
   const meta = await apiJson("/api/meta");
+  state.features = meta.features || { reels_enabled: false };
+  applyFeatureFlagsUi();
   state.props = meta.props || [];
   state.carouselModels = meta.carousel_models || { carousel_styles: [], media_layouts: [], caption_styles: [] };
   const providerSel = $("ai-provider-select");
@@ -1650,7 +1680,9 @@ function updateLayoutExplainBox(boxEl, layoutId) {
 }
 
 function switchGuideTab(tabKey) {
-  const keys = ["types", "layouts", "archetypes", "captions", "reels"];
+  const keys = isReelsEnabled()
+    ? ["types", "layouts", "archetypes", "captions", "reels"]
+    : ["types", "layouts", "archetypes", "captions"];
   const active = keys.includes(tabKey) ? tabKey : "types";
   for (const k of keys) {
     const btn = $(`guide-tab-btn-${k}`);
@@ -2147,11 +2179,15 @@ function renderStep2() {
         renderStep2CarouselStyleOptions();
       },
     });
+    const recFmt =
+      !isReelsEnabled() && ang.recommended_primary_format === "reels"
+        ? "carrossel"
+        : ang.recommended_primary_format;
     anglesGrid.appendChild(
       el("label", { className: "angle-card" }, [
         el("div", { className: "angle-head" }, [radio, el("span", {}, `${ang.index}. ${ang.title}`)]),
         el("p", { className: "angle-hook" }, ang.hook),
-        el("span", { className: "angle-tag" }, `Sugerido: ${FORMAT_LABELS[ang.recommended_primary_format] || ang.recommended_primary_format}`),
+        el("span", { className: "angle-tag" }, `Sugerido: ${FORMAT_LABELS[recFmt] || recFmt}`),
       ]),
     );
   }
@@ -2165,7 +2201,10 @@ function renderDeliverableBar() {
 
   const tabs = $("brief-deliverables-tabs");
   tabs.replaceChildren();
-  for (const d of state.deliverables) {
+  const visibleDeliverables = isReelsEnabled()
+    ? state.deliverables
+    : state.deliverables.filter((item) => item.format !== "reels");
+  for (const d of visibleDeliverables) {
     const active = state.activeDeliverable && state.activeDeliverable.id === d.id;
     const labelText = `${FORMAT_LABELS[d.format]} #${d.id} (${d.status === "RENDERED" ? "Pronto" : "Rascunho"})`;
     tabs.appendChild(
@@ -2206,7 +2245,8 @@ function renderDeliverableBar() {
 
   const derive = $("derive-format-buttons");
   derive.replaceChildren();
-  for (const fmt of ["carrossel", "radar", "reels"]) {
+  const deriveFormats = isReelsEnabled() ? ["carrossel", "radar", "reels"] : ["carrossel", "radar"];
+  for (const fmt of deriveFormats) {
     derive.appendChild(
       el(
         "button",
@@ -2242,8 +2282,11 @@ function promptDeleteDeliverable(deliverable, labelText) {
       const wasActive = state.activeDeliverable && state.activeDeliverable.id === deliverable.id;
 
       if (wasActive) {
-        if (state.deliverables.length > 0) {
-          const nextRes = await apiJson(`/api/deliverables/${state.deliverables[0].id}`);
+        const remaining = isReelsEnabled()
+          ? state.deliverables
+          : state.deliverables.filter((item) => item.format !== "reels");
+        if (remaining.length > 0) {
+          const nextRes = await apiJson(`/api/deliverables/${remaining[0].id}`);
           selectDeliverable(nextRes.deliverable);
         } else {
           state.activeDeliverable = null;
@@ -4765,8 +4808,11 @@ async function loadSavedBrief(briefId) {
     const checkedFmt = document.querySelector('input[name="format"]:checked')?.value || "carrossel";
     $("step2-carousel-options").hidden = false;
     renderStep2CarouselStyleOptions();
-    if (state.deliverables.length > 0) {
-      selectDeliverable(state.deliverables[0]);
+    const visibleDeliverables = isReelsEnabled()
+      ? state.deliverables
+      : state.deliverables.filter((item) => item.format !== "reels");
+    if (visibleDeliverables.length > 0) {
+      selectDeliverable(visibleDeliverables[0]);
       goToStep(3);
     } else {
       state.activeDeliverable = null;
@@ -5179,6 +5225,7 @@ function observeTopbarOffset() {
 
 async function init() {
   observeTopbarOffset();
+  applyFeatureFlagsUi();
   syncAiModeUi();
   wireEvents();
   await Promise.all([loadMeta(), loadMediaAssets(), loadVoiceProfileBadge()]);

@@ -326,7 +326,7 @@ export function resolveActPayload(actType: ReelsActType, scene: ReelsSceneData):
     case "ClosingCTA": {
       const p: ClosingCTASpec = {
         engagement_question: raw.engagement_question || scene.headline || "O que você acha desse movimento?",
-        cta_line: raw.cta_line || String(vd.quote || "Segue a Renda Simples para acompanhar o mercado sem ruído."),
+        cta_line: typeof raw.cta_line === "string" ? raw.cta_line : String(vd.quote || ""),
         handle: raw.handle || "@rendasimplesbrasil",
       };
       return p;

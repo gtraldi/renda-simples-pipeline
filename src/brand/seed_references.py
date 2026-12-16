@@ -554,7 +554,7 @@ DEFAULT_REELS_REFERENCES: list[dict] = [
                     "act_type": "ClosingCTA",
                     "act_payload": {
                         "engagement_question": "Você olha mais para o líder ou para a governança?",
-                        "cta_line": "Segue a Renda Simples para acompanhar o mercado sem ruído.",
+                        "cta_line": "",
                         "handle": "@rendasimplesbrasil",
                     },
                     "action_word": "governança",
@@ -578,7 +578,7 @@ DEFAULT_REELS_REFERENCES: list[dict] = [
                     "media_images": [],
                     "spoken_segments": [
                         {"display_text": "Você olha mais para o líder ou para a governança?", "spoken_text": "Você olha mais para o líder ou para a governança?"},
-                        {"display_text": "Segue a Renda Simples para acompanhar sem ruído.", "spoken_text": "Segue a Renda Simples para acompanhar sem ruído."},
+                        {"display_text": "Segue o perfil para acompanhar com método.", "spoken_text": "Segue o perfil para acompanhar com método."},
                     ],
                 },
             ],
@@ -806,7 +806,7 @@ DEFAULT_REELS_REFERENCES: list[dict] = [
                     "act_type": "ClosingCTA",
                     "act_payload": {
                         "engagement_question": "Sua reserva hoje rende 100% do CDI ou segue na Poupança?",
-                        "cta_line": "Segue a Renda Simples para acompanhar o mercado sem ruído.",
+                        "cta_line": "",
                         "handle": "@rendasimplesbrasil",
                     },
                     "action_word": "reserva",

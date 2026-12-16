@@ -987,7 +987,10 @@ def align_display_to_audio(
 
         start_frame = prev_end_frame
         dur_frames = max(1, end_frame - start_frame)
-        action_frame = int(round(dur_frames * 0.45))
+        min_action = max(0, int(round(dur_frames * 0.35)))
+        max_action = max(min_action, int(round(dur_frames * 0.60)))
+        late_cutoff = int(round(dur_frames * 0.65))
+        action_frame = max(min_action, min(max_action, int(round(dur_frames * 0.45))))
         raw_action = getattr(scene, "action_word", None)
         target_tok = _normalize_match_token(raw_action) if raw_action else ""
         if target_tok and len(scene_words) >= 3:
@@ -997,7 +1000,11 @@ def align_display_to_audio(
                 None,
             )
             if matched_dw is not None:
-                action_frame = max(0, min(dur_frames - 1, int(round((matched_dw.start_s - start_s) * fps))))
+                raw_matched_frame = int(round((matched_dw.start_s - start_s) * fps))
+                if raw_matched_frame > late_cutoff:
+                    action_frame = max(min_action, min(max_action, int(round(dur_frames * 0.50))))
+                else:
+                    action_frame = max(min_action, min(max_action, raw_matched_frame))
 
         scene_ranges.append(
             SceneTiming(

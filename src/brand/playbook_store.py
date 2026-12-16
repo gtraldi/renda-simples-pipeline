@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 from typing import Any, Literal
 
-from src.script.schemas import normalize_reel_preset
+from src.script.schemas import discover_bgm_tracks, normalize_reel_preset
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -193,7 +193,7 @@ def build_writer_system_prompt(
             "caption_modes": ["progressive_clean", "highlighted_strip"],
             "transitions": ["contrast_flip", "camera_pan", "push", "whip", "slide", "dissolve"],
             "surface_themes": ["auto", "dark", "paper", "lime"],
-            "bgm_tracks": ["editorial_pulse", "calm_ambient", "none"],
+            "bgm_tracks": [t["id"] for t in discover_bgm_tracks()],
             "sfx_cues": ["whoosh", "pop", "tick", "none"],
             "reels_acts": {
                 "FullBleedEditorial": "Foto sangrada com Ken Burns + manchete curta + stamp/marca-texto na action_word",

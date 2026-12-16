@@ -17,7 +17,7 @@ from PIL import Image, ImageDraw
 
 from src.data.media_inspector import fetch_remote_image_bytes, inspect_media_file
 from src.db.database import DEFAULT_DB_PATH, PipelineDatabase, slugify_topic
-from src.script.schemas import ReelsScript
+from src.script.schemas import ReelsScript, resolve_bgm_filename
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -316,7 +316,7 @@ def build_reels_remotion_props(
         "directionMode": validated["direction_mode"],
         "visualStyle": validated["visual_style"],
         "captionMode": validated["caption_mode"],
-        "bgmTrack": validated["bgm_track"],
+        "bgmTrack": resolve_bgm_filename(validated["bgm_track"]) or "none",
         "scenes": validated["scenes"],
         "alignment": alignment,
         "audioFile": audio_rel,

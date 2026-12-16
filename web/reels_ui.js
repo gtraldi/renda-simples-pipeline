@@ -4,16 +4,65 @@ import {
   el,
 } from "./dom_utils.js";
 
+export const REELS_PRESETS = [
+  { id: "editorial_news", label: "Editorial News (Fotos, prints e evidências)" },
+  { id: "motion_explainer", label: "Motion Explainer (Dados, metáforas e gráficos)" },
+];
+
+export function normalizeReelPreset(raw) {
+  const key = String(raw || "").trim().toLowerCase();
+  if (key === "motion_explainer" || key === "motion_graphics" || key === "kinetic_punch") {
+    return "motion_explainer";
+  }
+  return "editorial_news";
+}
+
 export const REELS_CAPTION_MODES = [
   { id: "progressive_clean", label: "Legenda Cinética Limpa (Palavra Ativa em Lima)" },
   { id: "highlighted_strip", label: "Faixa Grifada (Contraste Máximo)" },
 ];
 
 export const REELS_BGM_TRACKS = [
-  { id: "editorial_pulse", label: "Pulso Editorial (-22 dB)" },
-  { id: "calm_ambient", label: "Ambiente Calmo (-22 dB)" },
+  { id: "editorial_pulse", label: "Editorial Pulse" },
+  { id: "calm_ambient", label: "Calm Ambient" },
   { id: "none", label: "Sem trilha (somente voz)" },
 ];
+
+let cachedBgmTracks = null;
+
+function defaultTrackForPreset(tracks, preset) {
+  const realTracks = (tracks || []).filter((t) => t.id !== "none");
+  if (!realTracks.length) return "none";
+  const idx = preset === "motion_explainer" && realTracks.length > 1 ? 1 : 0;
+  return realTracks[idx].id;
+}
+
+function hydrateBgmSelect(selectEl, currentId, onTracksReady) {
+  const renderOptions = (tracks, activeId) => {
+    selectEl.replaceChildren(
+      ...tracks.map((b) => el("option", { value: b.id, selected: activeId === b.id }, b.label)),
+    );
+    if ("value" in selectEl) selectEl.value = activeId;
+  };
+  const initialTracks = cachedBgmTracks || REELS_BGM_TRACKS;
+  renderOptions(initialTracks, currentId);
+  if (cachedBgmTracks || typeof fetch !== "function") {
+    if (onTracksReady) onTracksReady(initialTracks);
+    return;
+  }
+  fetch("/api/reels/bgm-tracks")
+    .then((r) => (r.ok ? r.json() : null))
+    .then((data) => {
+      if (data && Array.isArray(data.tracks) && data.tracks.length > 0) {
+        cachedBgmTracks = data.tracks;
+        const ids = new Set(cachedBgmTracks.map((t) => t.id));
+        const nextId = ids.has(currentId) ? currentId : cachedBgmTracks[0].id;
+        renderOptions(cachedBgmTracks, nextId);
+        if (onTracksReady) onTracksReady(cachedBgmTracks, nextId);
+      }
+    })
+    .catch(() => {});
+}
 
 export const REELS_VOICE_PACES = [
   { id: 0.94, label: "Calmo / didático (0.94x)" },
@@ -38,13 +87,21 @@ export const REELS_SFX_OPTIONS = [
 ];
 
 const ACT_LABELS = {
+  FullBleedEditorial: "Mídia Editorial Sangrada",
+  EvidenceSpotlight: "Evidência / Print Focado",
+  MultiImageGrid: "Destaque Multi-Entidade",
+  KineticContrast: "Contraste Tipográfico (Tela Cheia)",
+  DominoChain: "Cadeia Causal (Dominós)",
+  StressFracture: "Ponto de Ruptura (Fissura)",
+  BreakingDataChart: "Gráfico Dinâmico de Dados",
+  TerminalRiskPanel: "Painel Analítico de Risco",
+  ClosingCTA: "Fechamento com CTA da Marca",
   KineticBeat: "Impacto Tipográfico (Tela Cheia)",
   GenerativeMotion: "Motion Vetorial Sob Medida",
   ProgressiveLineChart: "Curva Matemática Animada",
   AnimatedVersusDuel: "Comparativo Proporcional",
   AnimatedNodeNetwork: "Mapa de Conexões SVG",
   MechanismFlow: "Fluxo Causal Animado",
-  MultiImageGrid: "Destaque Multi-Entidade",
   GuidedEvidenceTour: "Evidência / Recorte Focado",
   SplitMediaEditorial: "Mídia Editorial Sangrada",
   MediaShowcase: "Mídia Editorial Sangrada",
@@ -91,19 +148,31 @@ function formatClock(sec) {
 
 export function renderReelsStep2Options(container, stateObj, deps = {}, onChange) {
   container.replaceChildren();
-  stateObj.directionMode = "adaptive_director";
-  stateObj.captionMode = stateObj.captionMode || "progressive_clean";
-  stateObj.bgmTrack = stateObj.bgmTrack || "editorial_pulse";
+  const initialPreset = normalizeReelPreset(
+    stateObj.step2ReelsDirectionMode || stateObj.reelPreset || stateObj.directionMode,
+  );
+  stateObj.step2ReelsDirectionMode = initialPreset;
+  stateObj.reelPreset = initialPreset;
+  stateObj.directionMode = initialPreset;
+  const initialCaption = stateObj.step2ReelsCaptionMode || stateObj.captionMode || "progressive_clean";
+  stateObj.step2ReelsCaptionMode = initialCaption;
+  stateObj.captionMode = initialCaption;
+  const initialBgm =
+    stateObj.step2ReelsBgmTrack ||
+    stateObj.bgmTrack ||
+    defaultTrackForPreset(cachedBgmTracks || REELS_BGM_TRACKS, initialPreset);
+  stateObj.step2ReelsBgmTrack = initialBgm;
+  stateObj.bgmTrack = initialBgm;
 
   const directorCard = el("div", { className: "item-card", style: "margin-bottom:0.85rem;padding:1rem 1.15rem;" }, [
     el("div", { style: "display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;" }, [
       el("div", {}, [
         el("span", { className: "item-badge" }, "Diretor Inteligente Adaptativo (9:16 • 60fps)"),
-        el("h4", { style: "margin:0.45rem 0 0.25rem;font-size:1.02rem;" }, "Vídeo contínuo guiado pelo áudio — zero moldes de slide"),
+        el("h4", { style: "margin:0.45rem 0 0.25rem;font-size:1.02rem;" }, "Vídeo contínuo guiado pelo áudio — 2 Presets Oficiais"),
         el(
           "p",
           { className: "field-hint", style: "margin:0;" },
-          "O diretor escolhe automaticamente o melhor ato visual para cada frase (tipografia de impacto, gráficos matemáticos honestos, diagramas SVG fluidos, citações e mídia contextual) com sincronia palavra a palavra.",
+          "Escolha entre Editorial News (protagonismo de fotos sangradas e prints com pan & zoom) ou Motion Explainer (metáforas visuais, gráficos progressivos e tipografia de tela cheia).",
         ),
       ]),
       deps.openVoiceLab
@@ -120,13 +189,60 @@ export function renderReelsStep2Options(container, stateObj, deps = {}, onChange
     ]),
   ]);
 
-  const controls = el("div", { className: "row-2" }, [
+  const bgmSelect = el("select", {
+    onChange: (e) => {
+      stateObj.step2BgmManual = true;
+      stateObj.step2ReelsBgmTrack = e.target.value;
+      stateObj.bgmTrack = e.target.value;
+      if (onChange) onChange();
+    },
+  });
+  hydrateBgmSelect(bgmSelect, stateObj.bgmTrack, (tracks, resolvedId) => {
+    const nextBgm = stateObj.step2BgmManual
+      ? resolvedId || stateObj.bgmTrack
+      : defaultTrackForPreset(tracks, stateObj.step2ReelsDirectionMode);
+    stateObj.step2ReelsBgmTrack = nextBgm;
+    stateObj.bgmTrack = nextBgm;
+    bgmSelect.replaceChildren(
+      ...tracks.map((b) => el("option", { value: b.id, selected: nextBgm === b.id }, b.label)),
+    );
+  });
+
+  const controls = el("div", { className: "row-3" }, [
+    el("div", { className: "field" }, [
+      el("label", {}, "Preset oficial de Reels"),
+      el(
+        "select",
+        {
+          onChange: (e) => {
+            const nextPreset = normalizeReelPreset(e.target.value);
+            stateObj.step2ReelsDirectionMode = nextPreset;
+            stateObj.reelPreset = nextPreset;
+            stateObj.directionMode = nextPreset;
+            if (!stateObj.step2BgmManual) {
+              const tracks = cachedBgmTracks || REELS_BGM_TRACKS;
+              const rotated = defaultTrackForPreset(tracks, nextPreset);
+              stateObj.step2ReelsBgmTrack = rotated;
+              stateObj.bgmTrack = rotated;
+              bgmSelect.replaceChildren(
+                ...tracks.map((b) => el("option", { value: b.id, selected: rotated === b.id }, b.label)),
+              );
+            }
+            if (onChange) onChange();
+          },
+        },
+        REELS_PRESETS.map((p) =>
+          el("option", { value: p.id, selected: stateObj.step2ReelsDirectionMode === p.id }, p.label),
+        ),
+      ),
+    ]),
     el("div", { className: "field" }, [
       el("label", {}, "Estilo da legenda sincronizada"),
       el(
         "select",
         {
           onChange: (e) => {
+            stateObj.step2ReelsCaptionMode = e.target.value;
             stateObj.captionMode = e.target.value;
             if (onChange) onChange();
           },
@@ -138,18 +254,7 @@ export function renderReelsStep2Options(container, stateObj, deps = {}, onChange
     ]),
     el("div", { className: "field" }, [
       el("label", {}, "Trilha ambiente"),
-      el(
-        "select",
-        {
-          onChange: (e) => {
-            stateObj.bgmTrack = e.target.value;
-            if (onChange) onChange();
-          },
-        },
-        REELS_BGM_TRACKS.map((b) =>
-          el("option", { value: b.id, selected: stateObj.bgmTrack === b.id }, b.label),
-        ),
-      ),
+      bgmSelect,
     ]),
   ]);
 
@@ -195,7 +300,9 @@ export function renderReelsEditor(payload, deps) {
     openVoiceLab,
   } = deps;
 
-  payload.direction_mode = "adaptive_director";
+  const resolvedPreset = normalizeReelPreset(payload.reel_preset || payload.direction_mode);
+  payload.reel_preset = resolvedPreset;
+  payload.direction_mode = resolvedPreset;
   payload.caption_mode = payload.caption_mode || "progressive_clean";
   payload.bgm_track = payload.bgm_track || "editorial_pulse";
   payload.voice_pace = Number(payload.voice_pace || 1.0);
@@ -265,33 +372,20 @@ export function renderReelsEditor(payload, deps) {
         audioMetaSpan,
       ]),
       el("div", { className: "studio-collapse-body" }, [
-        el("div", { className: "row-3" }, [
+        el("div", { className: "row-2", style: "margin-bottom:0.55rem;" }, [
           el("div", { className: "field" }, [
-            el("label", {}, "Estilo da legenda"),
+            el("label", {}, "Preset oficial de Reels"),
             el(
               "select",
               {
                 onChange: (e) => {
-                  payload.caption_mode = e.target.value;
-                  audioMetaSpan.textContent = `${payload.caption_mode === "highlighted_strip" ? "Legenda grifada" : "Legenda limpa"} • ${Number(payload.voice_pace || 1.0).toFixed(2)}x`;
+                  const nextPreset = normalizeReelPreset(e.target.value);
+                  payload.reel_preset = nextPreset;
+                  payload.direction_mode = nextPreset;
                 },
               },
-              REELS_CAPTION_MODES.map((c) =>
-                el("option", { value: c.id, selected: payload.caption_mode === c.id }, c.label),
-              ),
-            ),
-          ]),
-          el("div", { className: "field" }, [
-            el("label", {}, "Trilha ambiente"),
-            el(
-              "select",
-              {
-                onChange: (e) => {
-                  payload.bgm_track = e.target.value;
-                },
-              },
-              REELS_BGM_TRACKS.map((b) =>
-                el("option", { value: b.id, selected: payload.bgm_track === b.id }, b.label),
+              REELS_PRESETS.map((p) =>
+                el("option", { value: p.id, selected: payload.reel_preset === p.id }, p.label),
               ),
             ),
           ]),
@@ -310,6 +404,37 @@ export function renderReelsEditor(payload, deps) {
                 el("option", { value: String(p.id), selected: Math.abs(Number(payload.voice_pace || 1.0) - p.id) < 0.03 }, p.label),
               ),
             ),
+          ]),
+        ]),
+        el("div", { className: "row-2" }, [
+          el("div", { className: "field" }, [
+            el("label", {}, "Estilo da legenda"),
+            el(
+              "select",
+              {
+                onChange: (e) => {
+                  payload.caption_mode = e.target.value;
+                  audioMetaSpan.textContent = `${payload.caption_mode === "highlighted_strip" ? "Legenda grifada" : "Legenda limpa"} • ${Number(payload.voice_pace || 1.0).toFixed(2)}x`;
+                },
+              },
+              REELS_CAPTION_MODES.map((c) =>
+                el("option", { value: c.id, selected: payload.caption_mode === c.id }, c.label),
+              ),
+            ),
+          ]),
+          el("div", { className: "field" }, [
+            el("label", {}, "Trilha ambiente"),
+            (() => {
+              const editorBgmSelect = el("select", {
+                onChange: (e) => {
+                  payload.bgm_track = e.target.value;
+                },
+              });
+              hydrateBgmSelect(editorBgmSelect, payload.bgm_track, (_tracks, resolvedId) => {
+                if (resolvedId) payload.bgm_track = resolvedId;
+              });
+              return editorBgmSelect;
+            })(),
           ]),
         ]),
         el("div", { style: "display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:0.55rem;" }, [

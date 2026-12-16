@@ -258,6 +258,17 @@ def test_reels_voice_and_deliverable_api_endpoints(tmp_path: Path, monkeypatch: 
     assert payload["scenes"][-1]["act_type"] == "ClosingCTA"
     assert 8 <= len(payload["scenes"]) <= 11
 
+    r_motion = client.post(
+        "/api/deliverables",
+        json={
+            "brief_id": brief_id,
+            "format": "reels",
+            "reel_preset": "motion_explainer",
+        },
+    )
+    assert r_motion.status_code == 200
+    assert r_motion.json()["deliverable"]["payload"]["reel_preset"] == "motion_explainer"
+
 
 def test_reels_visual_guide_and_step2_examples_wired() -> None:
     root = Path(__file__).resolve().parents[1]
@@ -423,12 +434,18 @@ globalThis.document = {
 };
 
 const mod = await import("./web/reels_ui.js");
-mod.renderReelsStep2Options(step2Host, {}, { openVoiceLab: () => {} });
+if (!Array.isArray(mod.REELS_PRESETS) || mod.REELS_PRESETS.map((p) => p.id).join(",") !== "editorial_news,motion_explainer") {
+  throw new Error("Expected official REELS_PRESETS");
+}
+const step2State = { step2ReelsDirectionMode: "motion_graphics" };
+mod.renderReelsStep2Options(step2Host, step2State, { openVoiceLab: () => {} });
+if (step2State.step2ReelsDirectionMode !== "motion_explainer" || step2State.reelPreset !== "motion_explainer") {
+  throw new Error("Expected normalized motion_explainer preset in step2State");
+}
 mod.populateReelsGuidePanel(guideHost);
-mod.renderReelsEditor(
-  {
+const editorPayload = {
     topic: "CDB 100% CDI vs Poupança",
-    direction_mode: "adaptive_director",
+    direction_mode: "motion_graphics",
     caption_mode: "progressive_clean",
     bgm_track: "editorial_pulse",
     voice_pace: 1.0,
@@ -446,7 +463,9 @@ mod.renderReelsEditor(
       },
     ],
     instagram_caption: "Educativo.",
-  },
+};
+mod.renderReelsEditor(
+  editorPayload,
   {
     state: { activeDeliverable: { id: 1, cost_summary: { total_usd: 0.01 } } },
     buildAiItemAdjuster: () => ({ toggleBtn: new FakeNode("button"), wrapper: new FakeNode("div") }),
@@ -456,6 +475,9 @@ mod.renderReelsEditor(
     openVoiceLab: () => {},
   },
 );
+if (editorPayload.reel_preset !== "motion_explainer" || editorPayload.direction_mode !== "motion_explainer") {
+  throw new Error("Expected renderReelsEditor to normalize reel_preset and direction_mode");
+}
 if (editorHost.children.length < 3) throw new Error("Expected global card + scene card + caption card");
 console.log("STRICT_DOM_OK");
 """

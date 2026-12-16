@@ -9,6 +9,7 @@ from src.script.schemas import (
     ACT_LAYOUT_VARIANTS,
     ACT_SPEC_BY_TYPE,
     infer_reel_preset_from_scenes,
+    load_brand_cta_tagline,
     normalize_reel_preset,
     pick_mid_action_word,
     resolve_act_type_for_scene,
@@ -262,7 +263,7 @@ def _build_default_act_payload(act_type: str, scene: dict[str, Any]) -> dict[str
         }
     return {
         "engagement_question": _condense_text(headline, 10) or "O que você acha desse movimento?",
-        "cta_line": "Segue a Renda Simples para acompanhar o mercado sem ruído.",
+        "cta_line": load_brand_cta_tagline(),
         "handle": "@rendasimplesbrasil",
     }
 
@@ -299,7 +300,8 @@ def _hydrate_act_and_legacy_visual_data(act_type: str, scene: dict[str, Any], ra
         ]
     elif act_type == "ClosingCTA":
         vd.setdefault("badge", "RENDA SIMPLES")
-        vd.setdefault("quote", validated.get("cta_line"))
+        if validated.get("cta_line"):
+            vd.setdefault("quote", validated.get("cta_line"))
     scene["visual_data"] = vd
     return validated
 

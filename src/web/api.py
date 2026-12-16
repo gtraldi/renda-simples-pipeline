@@ -24,7 +24,12 @@ from src.brand.seed_references import (
 )
 from src.data.bcb_client import BcbApiError, fetch_focus_expectations, fetch_live_rates, simulate_allocation
 from src.data.media_finder import suggest_media_for_brief
-from src.data.media_inspector import infer_media_type_hint, inspect_media_file, inspect_remote_media_url
+from src.data.media_inspector import (
+    infer_media_type_hint,
+    inspect_media_file,
+    inspect_remote_media_url,
+    is_blocked_media_url,
+)
 from src.data.news_radar import fetch_article_excerpt, fetch_recent_economic_headlines
 from src.db.database import CooldownError, DEFAULT_DB_PATH, PipelineDatabase, WorkflowGateError
 from src.editor.voice_engine import (
@@ -51,7 +56,7 @@ from src.script.ai_orchestrator import OrchestratedAIClient
 from src.script.brief_enricher import enrich_brief, refine_brief_proposal
 from src.script.deepseek_client import DeepSeekClient
 from src.script.gemini_client import GeminiClient
-from src.script.schemas import CarouselDeck, MediaType, RadarPost, ReelsScript
+from src.script.schemas import CarouselDeck, MediaType, RadarPost, ReelsScript, discover_bgm_tracks, normalize_reel_preset
 from src.script.topic_context import TOPIC_CATEGORY_LABELS, classify_topic, infer_simulation_from_topic
 from src.script.writers import generate_deliverable_draft, refine_deliverable_with_ai, regenerate_single_item
 from src.web.media_scoping import (
@@ -67,6 +72,10 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 WEB_DIR = PROJECT_ROOT / "web"
 ASSETS_DIR = PROJECT_ROOT / "assets"
 CONFIG_DIR = PROJECT_ROOT / "config"
+
+
+def _is_reels_enabled() -> bool:
+    return os.getenv("STUDIO_ENABLE_REELS", "false").strip().lower() in {"1", "true", "yes", "on"}
 
 
 def _normalize_ai_provider(value: Any) -> Optional[str]:
@@ -142,7 +151,7 @@ class EditItemRequest(_AiProviderRequest):
 class RenderDeliverableRequest(BaseModel):
     tts_provider: Optional[Literal["gemini", "edge"]] = None
     voice_id: Optional[str] = None
-    bgm_track: Optional[Literal["editorial_pulse", "calm_ambient", "none"]] = None
+    bgm_track: Optional[str] = None
     show_safe_zone: bool = False
     force_regenerate_audio: bool = False
 
@@ -490,6 +499,8 @@ def create_app(db_path: Path | str | None = None) -> FastAPI:
             "props": props_data["props"],
             "carousel_models": load_carousel_models(),
             "visual_system": load_visual_system(),
+            "reels_bgm_tracks": discover_bgm_tracks(),
+            "features": {"reels_enabled": _is_reels_enabled()},
             "costs": db.get_cost_summary(),
             "gemini_configured": gemini_ok,
             "deepseek_configured": deepseek_ok,
@@ -675,6 +686,14 @@ def create_app(db_path: Path | str | None = None) -> FastAPI:
         try:
             brief = db.get_brief(body.brief_id)
             brief_ctx = _build_generation_brief_context(db, brief, body.format)
+            resolved_reel_preset = body.reel_preset
+            resolved_direction_mode = body.direction_mode
+            if body.format == "reels" and (body.reel_preset or body.direction_mode):
+                raw_preset = str(body.reel_preset or body.direction_mode or "").strip().lower()
+                if raw_preset != "adaptive_director":
+                    normalized_preset = normalize_reel_preset(raw_preset)
+                    resolved_reel_preset = normalized_preset
+                    resolved_direction_mode = normalized_preset
             draft_model = generate_deliverable_draft(
                 brief=brief_ctx,
                 fmt=body.format,
@@ -682,8 +701,8 @@ def create_app(db_path: Path | str | None = None) -> FastAPI:
                 mock_llm=mock_llm,
                 visual_style=body.visual_style,
                 caption_style=body.caption_style,
-                direction_mode=body.direction_mode,
-                reel_preset=body.reel_preset,
+                direction_mode=resolved_direction_mode,
+                reel_preset=resolved_reel_preset,
                 db=db,
                 media_dir=MEDIA_DIR,
             )
@@ -825,6 +844,10 @@ def create_app(db_path: Path | str | None = None) -> FastAPI:
         )
         return {"deliverable": _serialize_deliverable(deliv)}
 
+    @app.get("/api/reels/bgm-tracks")
+    def get_reels_bgm_tracks() -> dict[str, Any]:
+        return {"tracks": discover_bgm_tracks()}
+
     @app.get("/api/reels/voices")
     def get_reels_voices(refresh: bool = Query(default=False)) -> dict[str, Any]:
         profile = load_voice_profile()
@@ -949,6 +972,11 @@ def create_app(db_path: Path | str | None = None) -> FastAPI:
 
     @app.post("/api/media")
     def save_media_asset(body: SaveMediaAssetRequest) -> dict[str, Any]:
+        if is_blocked_media_url(body.url, body.label, body.description or ""):
+            raise HTTPException(
+                status_code=400,
+                detail="URL ou mídia de mapa/geolocalização bloqueada por política de privacidade.",
+            )
         db = _get_db()
         current_type = None if body.media_type == "auto" else body.media_type
         meta: Optional[dict[str, Any]] = None

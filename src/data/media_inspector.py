@@ -16,6 +16,68 @@ from PIL import Image
 _USER_AGENT = "RendaSimplesStudio/1.0 (https://rendasimples.com.br; contato@rendasimples.com.br)"
 _MAX_REMOTE_IMAGE_BYTES = 10 * 1024 * 1024
 
+_BLOCKED_MAP_HOSTS = (
+    "maps.google.com",
+    "maps.google.com.br",
+    "maps.googleapis.com",
+    "maps.gstatic.com",
+    "maps.app.goo.gl",
+    "streetviewpixels-pa.googleapis.com",
+    "openstreetmap.org",
+    "mapbox.com",
+    "virtualearth.net",
+    "waze.com",
+    "mapquest.com",
+    "carto.com",
+    "cartocdn.com",
+    "arcgis.com",
+    "here.com",
+)
+
+_BLOCKED_MAP_PATH_PATTERNS = (
+    "/maps",
+    "staticmap",
+    "streetview",
+    "maps/vt",
+    "maps/api/staticmap",
+    "pb=!",
+    "geocode",
+)
+
+_BLOCKED_MAP_TEXT_PATTERNS = (
+    "google maps",
+    "openstreetmap",
+    "street view",
+    "mapbox",
+    "bing maps",
+    "apple maps",
+    "waze",
+)
+
+
+def is_blocked_media_url(url: str, title: str = "", caption: str = "") -> bool:
+    """Blocks map/geolocation URLs and map labels under a fail-closed privacy policy."""
+    raw_url = (url or "").strip()
+    text_blob = f"{title or ''} {caption or ''}".lower()
+    if any(pat in text_blob for pat in _BLOCKED_MAP_TEXT_PATTERNS):
+        return True
+    if not raw_url:
+        return False
+    lower_url = raw_url.lower()
+    if any(pat in lower_url for pat in _BLOCKED_MAP_PATH_PATTERNS):
+        return True
+    try:
+        host = (urlparse(raw_url).hostname or "").strip().lower()
+    except Exception:  # noqa: BLE001
+        return True
+    if not host:
+        return False
+    if any(host == d or host.endswith(f".{d}") for d in _BLOCKED_MAP_HOSTS):
+        return True
+    if re.match(r"^(?:maps\.google\.|geo\d+\.ggpht\.com$)", host):
+        return True
+    return False
+
 
 LOGO_RE = re.compile(
     r"(?:\blogo\b|_logo\b|[-_]logo\b|\.svg\b|\bsimbolo\b|\bescudo\b|\bemblema\b|\bmarca\b|\blogotipo\b)",
@@ -272,7 +334,7 @@ def fetch_remote_image_bytes(
         return None
     try:
         for _ in range(4):
-            if not _is_safe_public_url(current):
+            if is_blocked_media_url(current) or not _is_safe_public_url(current):
                 return None
             with requests.get(
                 current,
@@ -315,6 +377,8 @@ def inspect_remote_media_url(
     timeout_s: float = 5.0,
 ) -> Optional[dict[str, Any]]:
     """Safely fetches a remote image and extracts geometry without raising on network/rate-limit errors."""
+    if is_blocked_media_url(url, label or ""):
+        return None
     fetched = fetch_remote_image_bytes(url, timeout_s=timeout_s)
     if fetched is None:
         return None

@@ -804,3 +804,107 @@ def test_phase3c_caption_hygiene_and_clean_label_boundaries() -> None:
     guidelines = (PROJECT_ROOT / "config" / "reels_director_guidelines.md").read_text(encoding="utf-8")
     assert "parênteses longos" in guidelines
     assert "slug ou nome de arquivo" in guidelines
+
+
+def test_phase4_safe_zone_constants_ticker_and_audio_sfx_wiring() -> None:
+    tokens_ts = (PROJECT_ROOT / "remotion" / "src" / "theme" / "tokens.ts").read_text(encoding="utf-8")
+    for expected in ("SAFE_TOP: 180", "SAFE_BOTTOM: 360", "SAFE_RIGHT: 140", "SAFE_LEFT: 72", "CAPTION_TOP: 1360", "CAPTION_BOTTOM: 1520"):
+        assert expected in tokens_ts, f"Missing {expected} in tokens.ts"
+
+    ticker_tsx = (PROJECT_ROOT / "remotion" / "src" / "components" / "reels" / "primitives" / "EditorialTicker.tsx").read_text(encoding="utf-8")
+    assert "REELS_SAFE_ZONE.SAFE_TOP" in ticker_tsx
+    assert "top = 132" not in ticker_tsx
+
+    comp_tsx = (PROJECT_ROOT / "remotion" / "src" / "compositions" / "ReelsComposition.tsx").read_text(encoding="utf-8")
+    assert "REELS_SAFE_ZONE.CAPTION_TOP" in comp_tsx
+    assert "sfx/whoosh.wav" in comp_tsx
+    assert "sfx/tick.wav" in comp_tsx
+    assert "isSpeaking ? 0.04 : 0.08" in comp_tsx
+
+
+def test_phase4_closing_fixes_bgm_discovery_cta_tagline_and_action_frame_clamp(tmp_path: Path) -> None:
+    import json
+    from fastapi.testclient import TestClient
+    from src.script.schemas import (
+        ClosingCTASpec,
+        ReelsScript,
+        discover_bgm_tracks,
+        load_brand_cta_tagline,
+        resolve_bgm_filename,
+    )
+    from src.web.api import create_app
+
+    # 1. Dynamic BGM discovery (.mp3 + .wav + none) & API endpoint
+    bgm_dir = tmp_path / "bgm"
+    bgm_dir.mkdir()
+    (bgm_dir / "lo_fi_desk.wav").write_bytes(b"RIFF")
+    (bgm_dir / "macro_pulse.mp3").write_bytes(b"ID3")
+    (bgm_dir / "notes.txt").write_text("ignore", encoding="utf-8")
+
+    tracks = discover_bgm_tracks(bgm_dir)
+    ids = [t["id"] for t in tracks]
+    assert ids == ["lo_fi_desk", "macro_pulse", "none"]
+    assert resolve_bgm_filename("lo_fi_desk", bgm_dir) == "lo_fi_desk.wav"
+    assert resolve_bgm_filename("../etc/passwd", bgm_dir) == "lo_fi_desk.wav"
+    assert resolve_bgm_filename("none", bgm_dir) is None
+
+    app = create_app(db_path=tmp_path / "app.db")
+    client = TestClient(app)
+    resp = client.get("/api/reels/bgm-tracks")
+    assert resp.status_code == 200
+    api_ids = [t["id"] for t in resp.json()["tracks"]]
+    assert "none" in api_ids and "editorial_pulse" in api_ids
+
+    # 2. Configurable cta_tagline from brand.json (empty by default, zero hardcoded test catchphrase)
+    custom_brand = tmp_path / "brand.json"
+    custom_brand.write_text(json.dumps({"brand": {"cta_tagline": "Nova chamada configurada."}}), encoding="utf-8")
+    assert load_brand_cta_tagline(custom_brand) == "Nova chamada configurada."
+    assert load_brand_cta_tagline() == ""
+    assert ClosingCTASpec().cta_line == ""
+    assert "Segue a Renda Simples sem ruído" not in (PROJECT_ROOT / "src" / "script" / "mock_writers.py").read_text(encoding="utf-8")
+
+    # 3. action_frame clamp to 35%..60% window when matched action_word falls late (> 65%)
+    script = ReelsScript(
+        topic="Teste action_frame",
+        reel_preset="motion_explainer",
+        scenes=[
+            {
+                "index": i,
+                "tag": f"0{i}",
+                "headline": "Frase de teste",
+                "act_type": "StressFracture" if i == 1 else "ClosingCTA" if i == 5 else "KineticContrast",
+                "action_word": "saldo" if i == 1 else None,
+                "spoken_segments": [
+                    {
+                        "display_text": "A inflação de quatro por cento pressiona seu saldo hoje",
+                        "spoken_text": "A inflação de quatro por cento pressiona seu saldo hoje",
+                    }
+                ],
+            }
+            for i in range(1, 6)
+        ],
+        instagram_caption="Educativo.",
+    )
+    # Scene 1 spans 0.0..6.0s; word "saldo" occurs at 5.2s (86.7% > 65% cutoff) -> fallback 50% (within 35%..60%)
+    SWT = voice_engine.SpokenWordTiming
+    spoken = [
+        SWT("A", 0.1, 0.3),
+        SWT("inflação", 0.4, 0.9),
+        SWT("de", 1.0, 1.2),
+        SWT("quatro", 1.3, 1.8),
+        SWT("por", 1.9, 2.2),
+        SWT("cento", 2.3, 2.8),
+        SWT("pressiona", 2.9, 3.5),
+        SWT("seu", 3.6, 4.0),
+        SWT("saldo", 5.2, 5.5),
+        SWT("hoje", 5.6, 5.9),
+        *[
+            SWT(w, 6.0 + k * 0.4, 6.3 + k * 0.4)
+            for k, w in enumerate(["A", "inflação", "de", "quatro", "por", "cento", "pressiona", "seu", "saldo", "hoje"] * 4)
+        ],
+    ]
+    aligned = voice_engine.align_display_to_audio(script, spoken_timings=spoken, total_audio_duration_s=24.0)
+    sc1 = aligned["scenes"][0]
+    dur1 = sc1["end_frame"] - sc1["start_frame"]
+    ratio = sc1["action_frame"] / dur1
+    assert 0.34 <= ratio <= 0.61, f"Expected action_frame within 35%-60%, got {ratio:.2%}"

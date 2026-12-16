@@ -28,7 +28,7 @@
    - Última cena do vídeo travada entre **4.0s e 5.5s** (~10 a 12 palavras faladas), sempre com `act_type: "ClosingCTA"`.
    - Estrutura em no máximo **2 frases curtas**:
      1. Pergunta curta de engajamento vinculada ao tema.
-     2. CTA direto ligado à proposta de valor do perfil (ex.: *"Segue a Renda Simples sem ruído."*).
+     2. Chamada opcional configurada em `config/brand.json` (`brand.cta_tagline`) ou convite direto para seguir `@rendasimplesbrasil` (sem bordões fixos de teste).
    - Proibido encerrar apenas com aviso legal seco ou corte abrupto.
 
 ## 3. Catálogo Fechado dos 9 Atos Oficiais (`act_type` + `act_payload` + `action_word` + `sfx_cue`)

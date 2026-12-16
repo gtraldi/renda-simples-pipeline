@@ -23,8 +23,8 @@ export const StressFracture: React.FC<ReelsActProps<StressFractureSpec>> = ({
   const darkSurface = surface === "dark";
 
   const dt = frame - actionFrame;
-  const shakeX = dt >= 0 && dt < 6 ? (dt % 2 === 0 ? 5 : -5) : 0;
-  const shakeY = dt >= 0 && dt < 6 ? (dt % 2 === 0 ? -2.5 : 2.5) : 0;
+  const shakeX = dt >= 0 && dt < 8 ? (dt % 2 === 0 ? 7 : -7) : 0;
+  const shakeY = dt >= 0 && dt < 8 ? (dt % 2 === 0 ? -3.5 : 3.5) : 0;
 
   if (variant === "scale_tilt") {
     const tiltDeg = -14 * actionP;
@@ -194,15 +194,19 @@ export const StressFracture: React.FC<ReelsActProps<StressFractureSpec>> = ({
     );
   }
 
-  // pillar_crack: Monumental 300x540px structural pillar (>= 520px tall, >= 220px wide) split by 100%-width fracture
-  const crackPath = "M 30 226 L 98 274 L 154 238 L 216 296 L 268 258 L 330 308";
+  // pillar_crack: Monumental 300x540px structural pillar (>= 520px tall, >= 220px wide) split by high-contrast 100%-width fracture
+  const crackPath = "M 30 222 L 98 276 L 154 234 L 216 300 L 268 256 L 330 314";
+  const branchTop = "M 154 234 L 188 184";
+  const branchBot = "M 216 300 L 182 356";
   const evolvedCrack = evolvePath(Math.max(0.01, actionP), crackPath);
-  const topShiftX = -14 * actionP;
-  const topShiftY = -8 * actionP;
-  const topRot = -3.2 * actionP;
-  const botShiftX = 14 * actionP;
-  const botShiftY = 10 * actionP;
-  const botRot = 2.6 * actionP;
+  const evolvedBranchTop = evolvePath(Math.max(0.01, actionP), branchTop);
+  const evolvedBranchBot = evolvePath(Math.max(0.01, actionP), branchBot);
+  const topShiftX = -24 * actionP;
+  const topShiftY = -14 * actionP;
+  const topRot = -5.5 * actionP;
+  const botShiftX = 24 * actionP;
+  const botShiftY = 16 * actionP;
+  const botRot = 4.2 * actionP;
 
   return (
     <div
@@ -271,44 +275,77 @@ export const StressFracture: React.FC<ReelsActProps<StressFractureSpec>> = ({
           {/* Upper fractured pillar half (300px wide) */}
           <g transform={`translate(${topShiftX.toFixed(2)}, ${topShiftY.toFixed(2)}) rotate(${topRot.toFixed(2)} 180 140)`}>
             <polygon
-              points="30,12 330,12 330,308 268,258 216,296 154,238 98,274 30,226"
-              fill={surface === "paper" ? "#E2DED3" : "#111C2E"}
-              stroke={actionP > 0.35 ? toneColor : tk.border}
-              strokeWidth={3}
+              points="30,12 330,12 330,314 268,256 216,300 154,234 98,276 30,222"
+              fill={surface === "paper" ? "#E2DED3" : "#1E293B"}
+              stroke={actionP > 0.35 ? toneColor : "rgba(255,255,255,0.28)"}
+              strokeWidth={3.5}
             />
+            <line x1={88} y1={24} x2={88} y2={244} stroke={surface === "paper" ? "rgba(7,13,23,0.12)" : "rgba(255,255,255,0.10)"} strokeWidth={2} />
+            <line x1={272} y1={24} x2={272} y2={246} stroke={surface === "paper" ? "rgba(7,13,23,0.12)" : "rgba(255,255,255,0.10)"} strokeWidth={2} />
           </g>
 
           {/* Lower fractured pillar half (300px wide) */}
           <g transform={`translate(${botShiftX.toFixed(2)}, ${botShiftY.toFixed(2)}) rotate(${botRot.toFixed(2)} 180 400)`}>
             <polygon
-              points="30,226 98,274 154,238 216,296 268,258 330,308 330,528 30,528"
-              fill={surface === "paper" ? "#D6D1C4" : "#0D1626"}
-              stroke={actionP > 0.35 ? toneColor : tk.border}
-              strokeWidth={3}
+              points="30,222 98,276 154,234 216,300 268,256 330,314 330,528 30,528"
+              fill={surface === "paper" ? "#D6D1C4" : "#162235"}
+              stroke={actionP > 0.35 ? toneColor : "rgba(255,255,255,0.28)"}
+              strokeWidth={3.5}
             />
+            <line x1={88} y1={288} x2={88} y2={516} stroke={surface === "paper" ? "rgba(7,13,23,0.12)" : "rgba(255,255,255,0.10)"} strokeWidth={2} />
+            <line x1={272} y1={272} x2={272} y2={516} stroke={surface === "paper" ? "rgba(7,13,23,0.12)" : "rgba(255,255,255,0.10)"} strokeWidth={2} />
           </g>
 
-          {/* 100%-width jagged SVG fracture */}
+          {/* High-contrast 100%-width jagged SVG fracture + bright core + splinter branches */}
           {actionP > 0.02 ? (
             <g>
               <path
                 d={crackPath}
                 fill="none"
                 stroke={toneColor}
-                strokeWidth={14}
+                strokeWidth={24}
                 strokeLinecap="round"
                 strokeLinejoin="round"
-                opacity={0.28 * actionP}
+                opacity={0.42 * actionP}
               />
               <path
                 d={crackPath}
                 fill="none"
                 stroke={toneColor}
-                strokeWidth={7.5}
+                strokeWidth={11}
                 strokeLinecap="round"
                 strokeLinejoin="round"
                 strokeDasharray={evolvedCrack.strokeDasharray}
                 strokeDashoffset={evolvedCrack.strokeDashoffset}
+              />
+              <path
+                d={crackPath}
+                fill="none"
+                stroke="#FFFFFF"
+                strokeWidth={3.5}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                opacity={0.9 * actionP}
+                strokeDasharray={evolvedCrack.strokeDasharray}
+                strokeDashoffset={evolvedCrack.strokeDashoffset}
+              />
+              <path
+                d={branchTop}
+                fill="none"
+                stroke={toneColor}
+                strokeWidth={5}
+                strokeLinecap="round"
+                strokeDasharray={evolvedBranchTop.strokeDasharray}
+                strokeDashoffset={evolvedBranchTop.strokeDashoffset}
+              />
+              <path
+                d={branchBot}
+                fill="none"
+                stroke={toneColor}
+                strokeWidth={5}
+                strokeLinecap="round"
+                strokeDasharray={evolvedBranchBot.strokeDasharray}
+                strokeDashoffset={evolvedBranchBot.strokeDashoffset}
               />
             </g>
           ) : null}
@@ -317,8 +354,9 @@ export const StressFracture: React.FC<ReelsActProps<StressFractureSpec>> = ({
         <span
           style={{
             position: "absolute",
+            top: 52,
             zIndex: 2,
-            backgroundColor: "rgba(7, 13, 23, 0.92)",
+            backgroundColor: "rgba(7, 13, 23, 0.94)",
             color: PALETTE.white,
             padding: "12px 24px",
             borderRadius: 12,
@@ -326,8 +364,9 @@ export const StressFracture: React.FC<ReelsActProps<StressFractureSpec>> = ({
             fontSize: 26,
             fontWeight: 800,
             textAlign: "center",
-            border: `2px solid ${actionP > 0.35 ? toneColor : "rgba(255,255,255,0.22)"}`,
+            border: `2px solid ${actionP > 0.35 ? toneColor : "rgba(255,255,255,0.28)"}`,
             boxShadow: "0 12px 30px rgba(0,0,0,0.4)",
+            transform: `translate3d(${topShiftX.toFixed(2)}px, ${topShiftY.toFixed(2)}px, 0)`,
           }}
         >
           {pillarLabel}

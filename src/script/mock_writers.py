@@ -15,6 +15,7 @@ from src.script.schemas import (
     ReelsScript,
     SpokenSegment,
     StepItem,
+    load_brand_cta_tagline,
     normalize_reel_preset,
 )
 from src.script.topic_context import TOPIC_CATEGORY_LABELS, classify_topic
@@ -653,7 +654,7 @@ def _mock_reels(
             act_type="ClosingCTA",
             act_payload={
                 "engagement_question": "Sua reserva hoje rende no CDI?",
-                "cta_line": "Segue a Renda Simples sem ruído.",
+                "cta_line": load_brand_cta_tagline(),
                 "handle": "@rendasimplesbrasil",
             },
             action_word="reserva",
@@ -667,8 +668,8 @@ def _mock_reels(
                     spoken_text="Sua reserva hoje rende no CDI?",
                 ),
                 SpokenSegment(
-                    display_text="Segue a Renda Simples sem ruído.",
-                    spoken_text="Segue a Renda Simples sem ruído.",
+                    display_text="Segue o perfil para mais análises.",
+                    spoken_text="Segue o perfil para mais análises.",
                 ),
             ],
         ),
@@ -1256,7 +1257,7 @@ def _mock_general_reels(
             act_type="ClosingCTA",
             act_payload={
                 "engagement_question": "Qual fator pesa na sua análise?",
-                "cta_line": "Segue a Renda Simples sem ruído.",
+                "cta_line": load_brand_cta_tagline(),
                 "handle": "@rendasimplesbrasil",
             },
             action_word="fator",
@@ -1270,8 +1271,8 @@ def _mock_general_reels(
                     spoken_text="Qual fator pesa na sua análise?",
                 ),
                 SpokenSegment(
-                    display_text="Segue a Renda Simples sem ruído.",
-                    spoken_text="Segue a Renda Simples sem ruído.",
+                    display_text="Segue o perfil para mais análises.",
+                    spoken_text="Segue o perfil para mais análises.",
                 ),
             ],
         ),

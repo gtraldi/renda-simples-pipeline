@@ -1,6 +1,6 @@
 import React from "react";
 import { spring, useCurrentFrame, useVideoConfig } from "remotion";
-import { FONT_DISPLAY, PALETTE, SPRING_EDITORIAL } from "../../../theme/tokens";
+import { FONT_DISPLAY, PALETTE, REELS_SAFE_ZONE, SPRING_EDITORIAL } from "../../../theme/tokens";
 
 export interface EditorialTickerProps {
   items: string[];
@@ -12,7 +12,7 @@ export interface EditorialTickerProps {
 export const EditorialTicker: React.FC<EditorialTickerProps> = ({
   items,
   surface = "dark",
-  top = 132,
+  top = REELS_SAFE_ZONE.SAFE_TOP,
 }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
@@ -46,9 +46,9 @@ export const EditorialTicker: React.FC<EditorialTickerProps> = ({
       style={{
         position: "absolute",
         top,
-        left: 72,
-        right: 72,
-        height: 34,
+        left: REELS_SAFE_ZONE.SAFE_LEFT,
+        right: REELS_SAFE_ZONE.SAFE_LEFT,
+        height: 28,
         borderRadius: 999,
         backgroundColor: bg,
         border: `1px solid ${borderCol}`,

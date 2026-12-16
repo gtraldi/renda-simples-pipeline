@@ -158,7 +158,12 @@ def test_media_patch_references_crud_and_ai_context_injection(tmp_path: Path, mo
     app = web_api.create_app(db_path=tmp_path / "refs_test.db")
     client = TestClient(app)
 
-    # 1) Save & patch media metadata (media_type + description)
+    # 1) Create brief + save & patch media metadata scoped to brief_id
+    r_b = client.post(
+        "/api/briefs",
+        json={"topic": "Musk defende Jensen Huang na Nvidia", "use_deepseek": False, "force": True},
+    )
+    brief_id = r_b.json()["brief"]["id"]
     r_save = client.post(
         "/api/media",
         json={
@@ -167,6 +172,7 @@ def test_media_patch_references_crud_and_ai_context_injection(tmp_path: Path, mo
             "source": "url",
             "media_type": "photo",
             "description": "Resposta pública sobre liderança",
+            "brief_id": brief_id,
         },
     )
     assert r_save.status_code == 200
@@ -182,12 +188,7 @@ def test_media_patch_references_crud_and_ai_context_injection(tmp_path: Path, mo
     assert patched["media_type"] == "screenshot"
     assert patched["description"] == "Print do X do Elon Musk apoiando petição"
 
-    # 2) Create brief + draft deliverable, then save as editorial reference
-    r_b = client.post(
-        "/api/briefs",
-        json={"topic": "Musk defende Jensen Huang na Nvidia", "use_deepseek": False, "force": True},
-    )
-    brief_id = r_b.json()["brief"]["id"]
+    # 2) Approve brief + draft deliverable, then save as editorial reference
     client.post(f"/api/briefs/{brief_id}/approve", json={"angle": 1})
     r_d = client.post(
         "/api/deliverables",
